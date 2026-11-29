@@ -8,49 +8,35 @@ import {
 import { DepositoService } from './deposito.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-// ============================================================
-// Tests del DepositoService con PrismaService mockeado.
-//
-// Correr con:  docker compose exec api npm test -- src/deposito
-//
-// Patrón: mockeamos PrismaService con jest.fn() para cada método
-// que usa el servicio (findUnique, findMany, create, update, count).
-// Usamos el patrón spy de Batch 3: si un método no se mockea para
-// un test, falla con "Unmocked method call".
-//
-// NO usamos DB real — estos tests son unitarios, no de integración.
-// La integración con Prisma/Postgres se valida en Batch 5 con
-// un smoke test contra el container real.
-// ============================================================
+// Mock con cualquier firma: en Jest 30 un jest.Mock sin tipo no acepta valores en mockResolvedValue.
+type MockFn = jest.Mock<(...args: any[]) => any>;
 
 type PrismaMock = {
   deposito: {
-    findUnique: jest.Mock;
-    findMany: jest.Mock;
-    create: jest.Mock;
-    update: jest.Mock;
-    count: jest.Mock;
+    findUnique: MockFn;
+    findMany: MockFn;
+    create: MockFn;
+    update: MockFn;
+    count: MockFn;
   };
   planRuta: {
-    count: jest.Mock;
+    count: MockFn;
   };
 };
 
 function createPrismaMock(): PrismaMock & Partial<PrismaService> {
   const mock: PrismaMock = {
     deposito: {
-      findUnique: jest.fn(),
-      findMany: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      count: jest.fn(),
+      findUnique: jest.fn<any>(),
+      findMany: jest.fn<any>(),
+      create: jest.fn<any>(),
+      update: jest.fn<any>(),
+      count: jest.fn<any>(),
     },
     planRuta: {
-      count: jest.fn(),
+      count: jest.fn<any>(),
     },
   };
-  // Por seguridad: si algún test olvida mockear, falla explícitamente
-  // en vez de devolver undefined silenciosamente.
   return mock as unknown as PrismaMock & Partial<PrismaService>;
 }
 
@@ -88,9 +74,7 @@ describe('DepositoService', () => {
     jest.restoreAllMocks();
   });
 
-  // ------------------------------------------------------------
   // create()
-  // ------------------------------------------------------------
 
   describe('create()', () => {
     const createDto = {
@@ -149,9 +133,7 @@ describe('DepositoService', () => {
     });
   });
 
-  // ------------------------------------------------------------
   // findAll()
-  // ------------------------------------------------------------
 
   describe('findAll()', () => {
     it('devuelve todos los depósitos no borrados ordenados por nombre', async () => {
@@ -169,9 +151,7 @@ describe('DepositoService', () => {
     });
   });
 
-  // ------------------------------------------------------------
   // findActivos()
-  // ------------------------------------------------------------
 
   describe('findActivos()', () => {
     it('filtra por activo=true y deletedAt=null', async () => {
@@ -188,9 +168,7 @@ describe('DepositoService', () => {
     });
   });
 
-  // ------------------------------------------------------------
   // findOne()
-  // ------------------------------------------------------------
 
   describe('findOne()', () => {
     it('devuelve el depósito cuando existe', async () => {
@@ -212,9 +190,7 @@ describe('DepositoService', () => {
     });
   });
 
-  // ------------------------------------------------------------
   // update()
-  // ------------------------------------------------------------
 
   describe('update()', () => {
     it('actualiza campos provistos', async () => {
@@ -282,9 +258,7 @@ describe('DepositoService', () => {
     });
   });
 
-  // ------------------------------------------------------------
   // remove() (soft delete)
-  // ------------------------------------------------------------
 
   describe('remove()', () => {
     it('hace soft delete cuando no hay PlanRutas activas', async () => {

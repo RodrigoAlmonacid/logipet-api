@@ -16,8 +16,10 @@ export class GeocodificacionService {
     url.searchParams.set('q', q);
     url.searchParams.set('countrycodes', 'ar');
     url.searchParams.set('limit', '5');
+    // Prioriza el área de reparto (Neuquén, Plottier, Centenario, Cipolletti) sin excluir el resto de la provincia.
+    url.searchParams.set('viewbox', '-68.30,-38.80,-67.90,-39.05');
+    url.searchParams.set('bounded', '0');
 
-    console.log('BACKEND Consulta externa:', url.toString()); // mensajes para mostrar salidas en Framework e interoperabilidad
     const respuesta = await fetch(url, {
       headers: {
         // Nominatim exige identificarse: https://operations.osmfoundation.org/policies/nominatim/
@@ -40,7 +42,6 @@ export class GeocodificacionService {
     url.searchParams.set('lat', lat);
     url.searchParams.set('lon', lon);
 
-    console.log('BACKEND Consulta externa:', url.toString());  // mensajes para mostrar salidas en Framework e interoperabilidad
     const respuesta = await fetch(url, {
       headers: { 'User-Agent': 'Logipet/1.0 (contacto@logipet.com)' },
     });

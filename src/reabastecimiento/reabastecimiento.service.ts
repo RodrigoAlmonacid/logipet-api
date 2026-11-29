@@ -10,6 +10,7 @@ import {
   indiceEstacional,
   predecir,
 } from './estadistica';
+import { PlanCompra, armarCompra } from './compra';
 
 const ESTADOS_VENTA = ['entregado']; // misma regla que el dashboard
 const MESES_HISTORIA = 24;
@@ -32,6 +33,8 @@ export interface ItemReposicion {
   stockSeguridad: number;
   puntoReposicion: number;
   cantidadSugerida: number;
+  /** Precio de lista neto (sin IVA) por unidad: se usa para valorizar la compra sugerida. */
+  precio: number;
   mesesConDatos: number;
 }
 
@@ -43,13 +46,15 @@ export interface ResumenReposicion {
   /** Índice por mes calendario (ene..dic) y por especie, para graficar. */
   estacionalidad: Record<string, number[]>;
   items: ItemReposicion[];
+  /** Compra sugerida agrupada por marca, ajustada al presupuesto si se indicó. */
+  compra: PlanCompra;
 }
 
 @Injectable()
 export class ReabastecimientoService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async resumen(hoy = new Date()): Promise<ResumenReposicion> {
+  async resumen(hoy = new Date(), presupuesto: number | null = null): Promise<ResumenReposicion> {
     // Meses COMPLETOS: se excluye el mes en curso porque sesgaría el nivel hacia abajo.
     const inicioMesActual = Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1);
     const meses: { anio: number; mes: number }[] = [];
@@ -74,7 +79,7 @@ export class ReabastecimientoService {
       this.prisma.articulo.findMany({
         where: { deletedAt: null },
         select: {
-          id: true, codigo: true, nombre: true, presentacion: true, stock: true,
+          id: true, codigo: true, nombre: true, presentacion: true, stock: true, precio: true,
           especie: true, unidadesPorBulto: true, marca: { select: { nombre: true } },
         },
       }),
@@ -141,6 +146,7 @@ export class ReabastecimientoService {
         stockSeguridad: Math.ceil(pred.stockSeguridad),
         puntoReposicion: Math.ceil(pred.puntoReposicion),
         cantidadSugerida: cantidadSugerida(a.stock, pred, a.unidadesPorBulto),
+        precio: a.precio,
         mesesConDatos: pred.mesesConDatos,
       };
     });
@@ -161,6 +167,7 @@ export class ReabastecimientoService {
         [...indices].map(([g, idx]) => [g, idx.map((v) => Math.round(v * 100) / 100)]),
       ),
       items,
+      compra: armarCompra(items, presupuesto),
     };
   }
 }

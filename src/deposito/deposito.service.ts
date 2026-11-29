@@ -8,17 +8,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateDepositoDto } from './dto/create-deposito.dto';
 import { UpdateDepositoDto } from './dto/update-deposito.dto';
 
-// ============================================================
-// DepositoService — CRUD para la tabla Deposito.
-//
-// Sigue el mismo patrón que EmpleadoService:
-//   - SELECT constante para no filtrar campos internos accidentalmente.
-//   - validarUnicos antes de create/update.
-//   - findOne lanza NotFoundException si no existe.
-//   - remove hace soft-delete (activo=false + deletedAt=now) en vez de
-//     borrar la fila — preserva integridad referencial con PlanRuta.
-// ============================================================
-
 const DEPOSITO_SELECT = {
   id: true,
   nombre: true,
@@ -36,10 +25,6 @@ const DEPOSITO_SELECT = {
 export class DepositoService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /**
-   * Verifica que no exista otro depósito con el mismo nombre.
-   * excludeId se usa en update para excluir el propio registro.
-   */
   private async validarUnicoNombre(nombre: string, excludeId?: number) {
     const existing = await this.prisma.deposito.findUnique({
       where: { nombre },
@@ -74,10 +59,6 @@ export class DepositoService {
     });
   }
 
-  /**
-   * Sólo devuelve depósitos activos. Útil para el dropdown de
-   * selección en el frontend al crear un PlanRuta.
-   */
   findActivos() {
     return this.prisma.deposito.findMany({
       where: { activo: true, deletedAt: null },
@@ -130,7 +111,6 @@ export class DepositoService {
   async remove(id: number) {
     await this.findOne(id);
 
-    // Validar que no haya PlanRutas que referencien este depósito
     const planRutasActivas = await this.prisma.planRuta.count({
       where: {
         depositoId: id,

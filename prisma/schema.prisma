@@ -50,21 +50,21 @@ model Cliente {
 }
 
 model Comercio {
-  id             Int      @id @default(autoincrement())
-  nombre         String // lo que hoy es Cliente.comercio
-  telefono       String? // si el del local difiere del dueño
-  direccion      String
-  latitud        Float
-  longitud       Float
-  horaAbreMat    String
-  horaCierreMat  String
-  horaAbreVesp   String
-  horaCierreVesp String
-  activo         Boolean  @default(true)
-  tiempoServicioMin Int   @default(10)
-  clienteId      Int
-  cliente        Cliente  @relation(fields: [clienteId], references: [id])
-  pedidos        Pedido[]
+  id                Int      @id @default(autoincrement())
+  nombre            String // lo que hoy es Cliente.comercio
+  telefono          String? // si el del local difiere del dueño
+  direccion         String
+  latitud           Float
+  longitud          Float
+  horaAbreMat       String
+  horaCierreMat     String
+  horaAbreVesp      String
+  horaCierreVesp    String
+  activo            Boolean  @default(true)
+  tiempoServicioMin Int      @default(30) // descarga por pedido en este comercio
+  clienteId         Int
+  cliente           Cliente  @relation(fields: [clienteId], references: [id])
+  pedidos           Pedido[]
 
   @@index([clienteId])
 }
@@ -127,6 +127,7 @@ model Pedido {
   operario         Empleado?       @relation("PedidoOperario", fields: [operarioId], references: [id])
   ordenRuta        Int? // 1-based; NULL hasta que se ejecuta el optimizador
   llegadaEstimada  DateTime? // ETA en esta parada, calculada por OR-Tools
+
   @@index([envioId])
 }
 
@@ -148,20 +149,21 @@ model DetallePedido {
 }
 
 model Envio {
-  id           Int        @id @default(autoincrement())
-  fechaEntrega DateTime
-  hojaRuta     String?
-  createdAt    DateTime   @default(now())
-  camionId     Int
-  camion       Camion     @relation(fields: [camionId], references: [id])
-  pedidos      Pedido[]
-  empleados    Empleado[]
-  planRutaId      Int?
-  planRuta        PlanRuta?  @relation(fields: [planRutaId], references: [id])
-  rutaOptima      Json? // GeoJSON FeatureCollection: un Feature LineString por segmento + markers
-  distanciaMetros Float? // total del recorrido de este camión
+  id               Int        @id @default(autoincrement())
+  fechaEntrega     DateTime
+  hojaRuta         String?
+  createdAt        DateTime   @default(now())
+  camionId         Int
+  camion           Camion     @relation(fields: [camionId], references: [id])
+  pedidos          Pedido[]
+  empleados        Empleado[]
+  planRutaId       Int?
+  planRuta         PlanRuta?  @relation(fields: [planRutaId], references: [id])
+  rutaOptima       Json? // GeoJSON FeatureCollection: un Feature LineString por segmento + markers
+  distanciaMetros  Float? // total del recorrido de este camión
   duracionSegundos Int? // duración total del recorrido
-  optimizadoAt    DateTime? // última vez que se ejecutó el optimizador
+  optimizadoAt     DateTime? // última vez que se ejecutó el optimizador
+  @@index([fechaEntrega])
 }
 
 model Estado {
@@ -172,18 +174,22 @@ model Estado {
 }
 
 model Camion {
-  id        Int       @id @default(autoincrement())
-  interno   Int       @unique
-  marca     String
-  modelo    String?
-  capacidad Float
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
-  envios    Envio[]
-  planRutas PlanRuta[]
-  capacidadVolumen Float?
-  disponible       Boolean @default(true)
+  id                 Int        @id @default(autoincrement())
+  interno            Int        @unique
+  marca              String
+  modelo             String?
+  capacidad          Float
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  deletedAt          DateTime?
+  envios             Envio[]
+  planRutas          PlanRuta[]
+  capacidadVolumen   Float?
+  disponible         Boolean    @default(true)
+  rendimientoKmL     Float      @default(0) // km por litro; 0 = sin dato cargado
+  intervaloServiceKm Int        @default(0) // cada cuántos km toca service; 0 = sin dato
+  ultimoServiceAt    DateTime? // fecha del último service (los km posteriores se cuentan desde los envíos)
+  kmPreviosService   Float      @default(0) // solo si no hay fecha: km que ya llevaba desde el último service
 }
 
 model EstadoPedido {
@@ -241,16 +247,16 @@ model Permiso {
 }
 
 model Deposito {
-  id           Int       @id @default(autoincrement())
-  nombre       String    @unique
+  id           Int        @id @default(autoincrement())
+  nombre       String     @unique
   direccion    String
   latitud      Float
   longitud     Float
-  horaApertura String    // "08:00" - inicio de la ventana operativa por defecto
-  horaCierre   String    // "18:00" - fin de la ventana operativa por defecto
-  activo       Boolean   @default(true)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  horaApertura String // "08:00" - inicio de la ventana operativa por defecto
+  horaCierre   String // "18:00" - fin de la ventana operativa por defecto
+  activo       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
   deletedAt    DateTime?
   planRutas    PlanRuta[]
 
@@ -258,17 +264,23 @@ model Deposito {
 }
 
 model PlanRuta {
-  id         Int       @id @default(autoincrement())
-  fecha      DateTime  // el día que se está ruteando (00:00 UTC del día)
+  id         Int      @id @default(autoincrement())
+  fecha      DateTime // el día que se está ruteando (00:00 UTC del día)
   depositoId Int
-  deposito   Deposito  @relation(fields: [depositoId], references: [id])
-  horaLimite DateTime  // deadline: todos los camiones deben volver antes
-  estado     String    @default("PENDIENTE") // PENDIENTE | OPTIMIZADO | EN_PROCESO | FINALIZADO | FALLIDO
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  deposito   Deposito @relation(fields: [depositoId], references: [id])
+  horaLimite DateTime // deadline: todos los camiones deben volver antes
+  estado     String   @default("PENDIENTE") // PENDIENTE | OPTIMIZADO | EN_PROCESO | FINALIZADO | FALLIDO
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
   envios     Envio[]
-  camiones Camion[]
+  camiones   Camion[]
 
   @@index([depositoId])
   @@index([fecha])
+}
+
+model ParametroProyeccion {
+  clave     String   @id
+  valor     Float
+  updatedAt DateTime @updatedAt
 }

@@ -17,16 +17,6 @@ import { CreateDepositoDto } from './dto/create-deposito.dto';
 import { UpdateDepositoDto } from './dto/update-deposito.dto';
 import { DepositoService } from './deposito.service';
 
-// ============================================================
-// DepositoController — endpoints REST para depósitos.
-//
-// Sigue el patrón de EmpleadoController:
-//   - @UseGuards(AuthGuard('jwt'), PermissionsGuard)
-//   - @RequirePermissions por endpoint
-//   - ParseIntPipe para validar IDs
-//   - Retorna directamente el resultado del service (sin envelope)
-// ============================================================
-
 @Controller('depositos')
 @UseGuards(AuthGuard('jwt'), PermissionsGuard)
 export class DepositoController {
@@ -44,10 +34,6 @@ export class DepositoController {
     return this.depositoService.findAll();
   }
 
-  /**
-   * Devuelve sólo depósitos activos — usado por el dropdown de
-   * selección de depósito en la UI de crear PlanRuta.
-   */
   @Get('activos')
   @RequirePermissions(PERMISOS.DEPOSITO_VIEW)
   findActivos() {

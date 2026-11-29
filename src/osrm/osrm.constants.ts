@@ -1,7 +1,3 @@
-// ============================================================
-// Constantes del módulo OSRM
-// ============================================================
-
 /** Timeout por defecto para llamadas HTTP a OSRM (ms). */
 export const OSRM_DEFAULT_TIMEOUT_MS = 10_000;
 

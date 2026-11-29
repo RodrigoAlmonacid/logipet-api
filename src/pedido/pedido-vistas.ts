@@ -9,6 +9,8 @@ interface DefVista {
   permisos: string[]; // alcanza con uno
   alcance: 'propios' | 'segun-view-all' | 'todos';
   orden: 'asc' | 'desc'; // sobre la fecha en que entró al estado actual
+  /** Vista de solo lectura y muy grande: devuelve solo lo que muestra la tabla (el detalle se pide por id). */
+  resumen?: boolean;
 }
 
 export const VISTAS: Record<Vista, DefVista> = {
@@ -23,7 +25,7 @@ export const VISTAS: Record<Vista, DefVista> = {
   },
   finalizados: {
     estados: ['entregado', 'cancelado'],
-    permisos: [P.PEDIDO_VIEW, P.PEDIDO_VIEW_ALL], alcance: 'segun-view-all', orden: 'desc',
+    permisos: [P.PEDIDO_VIEW, P.PEDIDO_VIEW_ALL], alcance: 'segun-view-all', orden: 'desc', resumen: true,
   },
 
   // bandejas de trabajo: de cualquier dueño, más viejos primero

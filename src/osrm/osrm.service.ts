@@ -13,20 +13,10 @@ import {
   OSRM_RESPONSE_CODE,
 } from './osrm.constants';
 
-// ============================================================
 // OsrmService — wrapper tipado sobre la API HTTP de OSRM.
-//
-// Expone dos métodos:
-//   - table(coords): devuelve matrices N×N de duraciones y distancias.
-//   - route(coords): devuelve la geometría GeoJSON + totales.
-//
-// No toca la base de datos. No conoce Envio ni Pedido.
-// Es injectable en cualquier módulo NestJS que importe OsrmModule.
-//
 // El endpoint concreto (p. ej. http://osrm:5000) se lee de
 // process.env.OSRM_URL vía ConfigService, con fallback a
 // http://localhost:5000 para desarrollos fuera de Docker.
-// ============================================================
 
 @Injectable()
 export class OsrmService {
@@ -38,12 +28,7 @@ export class OsrmService {
     this.baseUrl = url.replace(/\/+$/, ''); // sin trailing slash
   }
 
-  // ------------------------------------------------------------
-  // /table/v1/driving/{coords}?annotations=duration,distance
-  // ------------------------------------------------------------
   // Devuelve la matriz N×N de duraciones (segundos) y distancias (metros)
-  // entre todos los pares de coords. Índice 0 = origen, último = destino.
-  //
   // row-major: durations[i][j] = tiempo de i hacia j.
   // La diagonal siempre es 0. La matriz no es simétrica (calles de sentido único).
 
@@ -81,9 +66,6 @@ export class OsrmService {
     };
   }
 
-  // ------------------------------------------------------------
-  // /route/v1/driving/{coords}?geometries=geojson&overview=full
-  // ------------------------------------------------------------
   // Devuelve la geometría de la ruta que pasa por las coords en orden.
   // El overview=full incluye TODOS los vértices (no simplifica) — importante
   // para que la línea dibujada en el mapa siga exactamente las calles.
@@ -128,10 +110,6 @@ export class OsrmService {
     };
   }
 
-  // ------------------------------------------------------------
-  // Helpers privados
-  // ------------------------------------------------------------
-
   /** Construye la URL /service/v1/driving/lon,lat;lon,lat;...?key=val&... */
   private buildUrl(
     service: 'table' | 'route' | 'trip' | 'match' | 'nearest',
@@ -169,8 +147,6 @@ export class OsrmService {
         );
       }
 
-      // OSRM siempre responde JSON con Content-Type application/json.
-      // Si por alguna razón llega vacío o HTML, lo cazamos acá.
       const text = await res.text();
       if (!text) {
         throw new ServiceUnavailableException(OSRM_ERROR_MESSAGES.INVALID_JSON);
@@ -184,7 +160,6 @@ export class OsrmService {
     } catch (err) {
       if (err instanceof ServiceUnavailableException) throw err;
 
-      // AbortError → timeout
       if (err instanceof Error && err.name === 'AbortError') {
         throw new ServiceUnavailableException(OSRM_ERROR_MESSAGES.TIMEOUT);
       }

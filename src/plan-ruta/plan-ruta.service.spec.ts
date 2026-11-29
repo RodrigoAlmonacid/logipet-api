@@ -9,29 +9,20 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OsrmService } from '../osrm/osrm.service';
 import { DepositoService } from '../deposito/deposito.service';
 import { RoutingSolverService } from '../routing-solver/routing-solver.service';
+import { PedidoService } from '../pedido/pedido.service';
 
-// ============================================================
-// Tests del PlanRutaService.
-//
-// Mockeamos 4 dependencias vía el sistema DI estándar de NestJS:
-//   - PrismaService      → mock con jest.fn() por método
-//   - OsrmService        → mock con table() y route()
-//   - DepositoService    → mock con findOne()
-//   - RoutingSolverService → mock con solve() (evita cargar el WASM runtime)
-//
-// Correr con:  docker compose exec api npm test -- src/plan-ruta
-// ============================================================
-
-// ------------------------------------------------------------
 // Fixtures
-// ------------------------------------------------------------
+
+// Mock con cualquier firma: en Jest 30 un jest.fn() sin tipo no acepta valores en mockResolvedValue.
+type Impl = (...args: any[]) => any;
 
 const PLAN_RUTA = {
   id: 1,
-  fecha: new Date('2026-11-15T00:00:00.000Z'),
+  fecha: new Date('2026-11-15T03:00:00.000Z'), // medianoche de Argentina, como la guarda la app
   depositoId: 1,
-  horaLimite: new Date('2026-11-15T20:00:00.000Z'),
+  horaLimite: new Date('2026-11-15T21:00:00.000Z'), // 18:00 hora Argentina
   estado: 'PENDIENTE',
+  camiones: [{ id: 1 }], // los que eligió el usuario de ruteo al crear el plan
   createdAt: new Date(),
   updatedAt: new Date(),
   deposito: {
@@ -48,6 +39,7 @@ const PLAN_RUTA = {
 };
 
 const ESTADO_PREPARADO = { id: 5, nombre: 'preparado', descripcion: 'Preparado' };
+const ESTADO_NO_ENTREGADO = { id: 9, nombre: 'no_entregado', descripcion: 'No entregado' };
 
 const PEDIDOS_FIXTURE = [
   {
@@ -156,8 +148,6 @@ const OSRM_ROUTE_RESULT = {
 
 /**
  * Genera una matriz N×N simétrica de tiempos "inventados" pero válidos.
- * La usa el mock de osrmService.table para que devuelva una matriz
- * del tamaño correcto sin importar cuánt coords le pasen.
  */
 function generateTimeMatrix(n: number): number[][] {
   const m: number[][] = [];
@@ -176,36 +166,37 @@ function generateDistanceMatrix(n: number): number[][] {
   return generateTimeMatrix(n).map((row) => row.map((t) => t * 10));
 }
 
-// ------------------------------------------------------------
 // Helpers para construir el mock de Prisma
-// ------------------------------------------------------------
 
-function createPrismaMock() {
+function createPrismaMock(): any {
   const mock = {
     planRuta: {
-      findUnique: jest.fn(),
-      findMany: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
+      findUnique: jest.fn<Impl>(),
+      findMany: jest.fn<Impl>(),
+      create: jest.fn<Impl>(),
+      update: jest.fn<Impl>(),
+      // optimize() toma el plan con un update condicional: count 1 = lo ganó esta request
+      updateMany: jest.fn<Impl>().mockResolvedValue({ count: 1 }),
     },
     pedido: {
-      findMany: jest.fn(),
-      update: jest.fn(),
+      findMany: jest.fn<Impl>(),
+      update: jest.fn<Impl>(),
+      updateMany: jest.fn<Impl>().mockResolvedValue({ count: 1 }),
     },
     camion: {
-      findMany: jest.fn(),
+      findMany: jest.fn<Impl>(),
     },
     envio: {
-      findMany: jest.fn(),
-      create: jest.fn(),
+      findMany: jest.fn<Impl>(),
+      create: jest.fn<Impl>(),
     },
     estado: {
-      findUnique: jest.fn(),
+      findMany: jest.fn<Impl>(),
     },
     deposito: {
-      findUnique: jest.fn(),
+      findUnique: jest.fn<Impl>(),
     },
-    $transaction: jest.fn((cb: (tx: unknown) => Promise<unknown>) => cb(mock)),
+    $transaction: jest.fn<Impl>((cb: (tx: unknown) => Promise<unknown>) => cb(mock)),
   };
   return mock as unknown as PrismaService & ReturnType<typeof createPrismaMock>;
 }
@@ -213,21 +204,21 @@ function createPrismaMock() {
 describe('PlanRutaService', () => {
   let service: PlanRutaService;
   let prisma: ReturnType<typeof createPrismaMock>;
-  let osrmService: { table: jest.Mock; route: jest.Mock };
-  let depositoService: { findOne: jest.Mock };
-  let solverService: { solve: jest.Mock };
+  let osrmService: { table: jest.Mock<Impl>; route: jest.Mock<Impl> };
+  let depositoService: { findOne: jest.Mock<Impl> };
+  let solverService: { solve: jest.Mock<Impl> };
 
   beforeEach(async () => {
     prisma = createPrismaMock();
     osrmService = {
-      table: jest.fn(),
-      route: jest.fn(),
+      table: jest.fn<Impl>(),
+      route: jest.fn<Impl>(),
     };
     depositoService = {
-      findOne: jest.fn(),
+      findOne: jest.fn<Impl>(),
     };
     solverService = {
-      solve: jest.fn(),
+      solve: jest.fn<Impl>(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -237,6 +228,7 @@ describe('PlanRutaService', () => {
         { provide: OsrmService, useValue: osrmService },
         { provide: DepositoService, useValue: depositoService },
         { provide: RoutingSolverService, useValue: solverService },
+        { provide: PedidoService, useValue: { pasarAEnRuta: jest.fn<Impl>() } },
       ],
     }).compile();
 
@@ -247,15 +239,31 @@ describe('PlanRutaService', () => {
     jest.restoreAllMocks();
   });
 
-  // ------------------------------------------------------------
+  // Las fechas de los fixtures son fijas: sin esto el resultado dependería del día y la hora en que se corre.
+  // El factor de tránsito también se fija, para que las duraciones esperadas no dependan del .env.
+  const corteOriginal = process.env.RUTEO_VALIDAR_CORTE;
+  const factorOriginal = process.env.RUTEO_FACTOR_TRANSITO;
+  beforeAll(() => {
+    process.env.RUTEO_VALIDAR_CORTE = 'false';
+    process.env.RUTEO_FACTOR_TRANSITO = '1.6';
+  });
+  afterAll(() => {
+    process.env.RUTEO_VALIDAR_CORTE = corteOriginal;
+    process.env.RUTEO_FACTOR_TRANSITO = factorOriginal;
+  });
+
   // create()
-  // ------------------------------------------------------------
 
   describe('create()', () => {
+    beforeEach(() => {
+      prisma.camion.findMany.mockResolvedValue([{ id: 1 }]);
+    });
+
     const createDto = {
       fecha: '2026-11-15T00:00:00.000Z',
       depositoId: 1,
       horaLimite: '2026-11-15T20:00:00.000Z',
+      camionIds: [1],
     };
 
     it('crea un PlanRuta cuando el depósito está activo y la horaLimite es válida', async () => {
@@ -263,6 +271,7 @@ describe('PlanRutaService', () => {
         ...DEPOSITO_FIXTURE,
         activo: true,
       });
+      prisma.camion.findMany.mockResolvedValueOnce([{ id: 1 }]);
       prisma.planRuta.create.mockResolvedValueOnce(PLAN_RUTA);
 
       const result = await service.create(createDto);
@@ -309,9 +318,7 @@ describe('PlanRutaService', () => {
     });
   });
 
-  // ------------------------------------------------------------
   // findAll() / findOne() / updateEstado()
-  // ------------------------------------------------------------
 
   describe('findAll()', () => {
     it('devuelve todos los planes ordenados por fecha desc', async () => {
@@ -366,16 +373,13 @@ describe('PlanRutaService', () => {
     });
   });
 
-  // ------------------------------------------------------------
   // optimize() — el método principal
-  // ------------------------------------------------------------
 
   describe('optimize()', () => {
     beforeEach(() => {
-      // Setup default para todos los tests de optimize
       prisma.planRuta.findUnique.mockResolvedValue(PLAN_RUTA);
       prisma.planRuta.update.mockResolvedValue(PLAN_RUTA);
-      prisma.estado.findUnique.mockResolvedValue(ESTADO_PREPARADO);
+      prisma.estado.findMany.mockResolvedValue([ESTADO_PREPARADO, ESTADO_NO_ENTREGADO]);
       prisma.pedido.findMany.mockResolvedValue(PEDIDOS_FIXTURE);
       prisma.envio.findMany.mockResolvedValue([]); // ningún camión ocupado
       prisma.camion.findMany.mockResolvedValue(CAMIONES_FIXTURE);
@@ -384,7 +388,6 @@ describe('PlanRutaService', () => {
       );
       prisma.pedido.update.mockResolvedValue({});
 
-      // Mock dinámico de osrm.table: devuelve una matriz del tamaño correcto
       osrmService.table.mockImplementation((coords: [number, number][]) => {
         const n = coords.length;
         return Promise.resolve({
@@ -394,7 +397,6 @@ describe('PlanRutaService', () => {
       });
       osrmService.route.mockResolvedValue(OSRM_ROUTE_RESULT);
 
-      // Mock default del solver: asume 3 nodos (depósito + 2 paradas)
       solverService.solve.mockResolvedValue(SOLVE_RESULT_3_NODES);
     });
 
@@ -407,14 +409,12 @@ describe('PlanRutaService', () => {
       expect(result.pedidosNoAsignables).toHaveLength(0);
       expect(result.solverStatus).toBe('SUCCESS');
 
-      // Verificamos que se llamó OSRM table con las coords correctas
       expect(osrmService.table).toHaveBeenCalledWith([
         [-68.0626, -38.9517], // depósito
         [-68.06, -38.94],     // parada 1 (comercio 11)
         [-68.10, -38.95],     // parada 2 (comercio 12)
       ]);
 
-      // Verificamos que se llamó OSRM route con el orden del solver
       expect(osrmService.route).toHaveBeenCalledWith([
         [-68.0626, -38.9517],
         [-68.06, -38.94],
@@ -422,7 +422,6 @@ describe('PlanRutaService', () => {
         [-68.0626, -38.9517],
       ]);
 
-      // Verificamos que el PlanRuta se marcó como OPTIMIZADO al final
       const updateCalls = prisma.planRuta.update.mock.calls;
       const lastUpdate = updateCalls[updateCalls.length - 1][0];
       expect(lastUpdate.data.estado).toBe('OPTIMIZADO');
@@ -459,7 +458,7 @@ describe('PlanRutaService', () => {
     });
 
     it('lanza BadRequestException si no existe el estado "preparado"', async () => {
-      prisma.estado.findUnique.mockResolvedValueOnce(null);
+      prisma.estado.findMany.mockResolvedValueOnce([ESTADO_NO_ENTREGADO]);
 
       await expect(service.optimize(1)).rejects.toThrow(BadRequestException);
     });
@@ -487,7 +486,8 @@ describe('PlanRutaService', () => {
             properties: {
               vehicle: 0,
               distance: OSRM_ROUTE_RESULT.distance,
-              duration: OSRM_ROUTE_RESULT.duration,
+              // OSRM calcula con calles libres: la duración se corrige por el factor de tránsito
+              duration: OSRM_ROUTE_RESULT.duration * 1.6,
             },
           },
         ],
@@ -497,19 +497,18 @@ describe('PlanRutaService', () => {
     it('asigna llegadaEstimada a cada pedido basado en arrivals del solver', async () => {
       await service.optimize(1);
 
-      expect(prisma.pedido.update).toHaveBeenCalledTimes(2);
+      // un UPDATE por parada (no por pedido)
+      expect(prisma.pedido.updateMany).toHaveBeenCalledTimes(2);
 
-      const firstUpdate = prisma.pedido.update.mock.calls[0][0];
-      expect(firstUpdate.data.ordenRuta).toBe(1);
-      // 29400s desde medianoche UTC del 2026-11-15 = 2026-11-15T08:10:00.000Z
-      // (setUTCHours(0,0,0,0) sobre 2026-11-15T00:00:00.000Z = mismo momento,
-      //  + 29400 segundos = 2026-11-15T08:10:00.000Z)
-      expect(firstUpdate.data.llegadaEstimada.toISOString()).toBe('2026-11-15T08:10:00.000Z');
+      const primera = prisma.pedido.updateMany.mock.calls[0][0];
+      expect(primera.where).toEqual({ id: { in: [101] } });
+      expect(primera.data.ordenRuta).toBe(1);
+      // 29400 s desde la medianoche ARGENTINA del plan = 08:10 hora local = 11:10 UTC
+      expect(primera.data.llegadaEstimada.toISOString()).toBe('2026-11-15T11:10:00.000Z');
     });
 
     it('consolida múltiples pedidos al mismo comercio en una sola parada', async () => {
       // Dos pedidos al mismo comercio 11 → consolidan en 1 parada
-      // Total nodes: 2 (depósito + 1 parada unificada)
       prisma.pedido.findMany.mockResolvedValueOnce([
         PEDIDOS_FIXTURE[0], // comercio 11, pedido 101
         { ...PEDIDOS_FIXTURE[0], id: 103, pesoGramos: 20000 }, // comercio 11, pedido 103
@@ -522,7 +521,6 @@ describe('PlanRutaService', () => {
       const tableCall = osrmService.table.mock.calls[0][0];
       expect(tableCall).toHaveLength(2); // depósito + 1 parada unificada
 
-      // Verificamos que la matriz pasada al solver es 2×2
       const solverCall = solverService.solve.mock.calls[0][0];
       expect(solverCall.timeMatrix).toHaveLength(2);
       expect(solverCall.timeMatrix[0]).toHaveLength(2);

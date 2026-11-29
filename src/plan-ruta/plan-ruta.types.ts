@@ -1,10 +1,3 @@
-// ============================================================
-// Tipos internos del PlanRutaService.
-//
-// Estos tipos NO se exportan fuera del módulo — son helpers para
-// el método optimize(). El cliente (controller) nunca los ve.
-// ============================================================
-
 import type { Comercio, Deposito, Envio, Pedido, Camion } from '@prisma/client';
 
 /** Una parada única en el PlanRuta: un comercio + todos los pedidos que van a él. */

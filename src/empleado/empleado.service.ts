@@ -6,6 +6,7 @@ import { CreateEmpleadoDto } from './dto/create-empleado.dto';
 import { UpdateEmpleadoDto } from './dto/update-empleado.dto';
 import { MailService } from './../mail/mail.service';
 import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 import { AuthUser } from '../auth/auth-user';
 import { PERMISOS } from '../utils/permisos.constants';
 
@@ -51,7 +52,8 @@ export class EmpleadoService {
     const { email, nombre, apellido, legajo, cuil } = dto;
     await this.validarUnicos(email, legajo, cuil);
 
-    const tempPassword = 'Logipet' + '-' + legajo;
+    // Contraseña temporal aleatoria: solo viaja en el mail al empleado, nunca en la respuesta de la API.
+    const tempPassword = `Lp-${randomBytes(6).toString('base64url')}`;
     const pass = await bcrypt.hash(tempPassword, 10);
 
     const empleado = await this.prisma.empleado.create({
@@ -60,21 +62,21 @@ export class EmpleadoService {
     });
 
     const loginLink = `${process.env.FRONT_URL}/login`;
+    const cambiarLink = `${process.env.FRONT_URL}/forgot-password`;
     await this.mailService.send(
       empleado.email,
       'Alta de empleado - LogiPet',
       `
         <p>Hola ${empleado.nombre},</p>
         <p>Bienvenido a LogiPet.</p>
-        <p>Tu cuenta ha sido creada. Ingresá a tu cuenta con tu legajo y esta contraseña temporal:</p>
+        <p>Tu cuenta ha sido creada. Ingresá con tu correo (<strong>${empleado.email}</strong>) y esta contraseña temporal:</p>
         <p><strong>${tempPassword}</strong></p>
         <p><a href="${loginLink}">Ingresar a mi cuenta</a></p>
-        <p>Te recomendamos cambiar tu contraseña una vez que ingreses.</p>
+        <p>Para elegir tu propia contraseña, usá <a href="${cambiarLink}">¿Olvidaste tu contraseña?</a> en la pantalla de ingreso.</p>
       `,
     );
 
-    // TODO: enviar tempPassword por mail
-    return { message: 'Empleado creado exitosamente', empleado, tempPassword };
+    return { message: 'Empleado creado exitosamente', empleado };
   }
 
   async passReset(id: number, newPass: string) {
@@ -85,7 +87,7 @@ export class EmpleadoService {
 
       const empleadoActualizado = await this.prisma.empleado.update({
         where: { id },
-        data: { pass: hashPass, updateAt: new Date() },
+        data: { pass: hashPass },
         select: EMPLEADO_SELECT,
       });
 

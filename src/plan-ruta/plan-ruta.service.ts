@@ -19,33 +19,6 @@ import {
   PedidoNoAsignable,
 } from './plan-ruta.types';
 
-// ============================================================
-// PlanRutaService — el orquestador que une todo.
-//
-// Métodos públicos:
-//   - create(dto)               crea un PlanRuta (sin optimizar todavía)
-//   - findOne(id)               devuelve un PlanRuta con envios + pedidos + rutaOptima
-//   - findAll()                 lista todos los PlanRutas
-//   - updateEstado(id, estado)  cambia el estado (PENDIENTE/OPTIMIZADO/EN_PROCESO/FINALIZADO/FALLIDO)
-//   - remove(id)                soft-delete (no implementado todavía — los PlanRutas son inmutables por ahora)
-//   - optimize(id, dto?)        EL MÉTODO PRINCIPAL — orquesta OsrmService + solve() + persistencia
-//
-// Flujo de optimize():
-//   1. Cargar PlanRuta + Pedidos listos para rutear + Camiones disponibles + Deposito
-//   2. Dedup comercios (multi-pedido a mismo comercio = una sola parada)
-//   3. Build coord array: [deposito, ...paradas únicas]
-//   4. osrmService.table(coords) → timeMatrix
-//   5. Build demands / timeWindows / serviceTimes / vehicleCapacities
-//   6. solve(input) → routes + arrivals + dropped
-//   7. Por cada vehículo:
-//        - osrmService.route(orderedCoords) → geometry + distance + duration
-//   8. Prisma transaction:
-//        - Crear Envio por vehículo con rutaOptima + distanciaMetros + duracionSegundos
-//        - Update Pedido: envioId, ordenRuta, llegadaEstimada
-//        - Update PlanRuta: estado = 'OPTIMIZADO'
-//   9. Si dropped.length > 0 → log + retornar info (no fallar)
-// ============================================================
-
 const PLAN_RUTA_SELECT = {
   id: true,
   fecha: true,
@@ -85,10 +58,6 @@ export class PlanRutaService {
     private readonly pedidoService: PedidoService,
   ) {}
 
-  // ============================================================
-  // CRUD
-  // ============================================================
-
   async create(dto: CreatePlanRutaDto) {
     // Hay un único depósito de salida (la empresa no maneja stock por depósito ni traslados entre depósitos):
     // si el front no manda depositoId se usa el depósito activo.
@@ -102,7 +71,6 @@ export class PlanRutaService {
       throw new BadRequestException('El depósito de salida no está activo.');
     }
 
-    // El usuario de ruteo ingresa los vehículos disponibles: es obligatorio elegir al menos uno.
     const camionIds = [...new Set(dto.camionIds ?? [])];
     if (camionIds.length === 0) {
       throw new BadRequestException('Elegí al menos un camión disponible para armar la hoja de ruta.');
@@ -142,6 +110,9 @@ export class PlanRutaService {
 
   findAll() {
     return this.prisma.planRuta.findMany({
+      // Un plan finalizado que nunca llevó pedidos no aporta nada al listado (es el historial
+      // simulado de uso de la flota que alimenta Proyecciones).
+      where: { NOT: { estado: 'FINALIZADO', envios: { none: { pedidos: { some: {} } } } } },
       select: PLAN_RUTA_SELECT,
       orderBy: [{ fecha: 'desc' }],
     });
@@ -176,12 +147,7 @@ export class PlanRutaService {
     });
   }
 
-  // ============================================================
-  // OPTIMIZE — el corazón del módulo
-  // ============================================================
-
   async optimize(planRutaId: number, dto?: OptimizePlanRutaDto): Promise<OptimizeResult> {
-    // 1. Cargar el PlanRuta + depósito
     const plan = await this.findOne(planRutaId);
 
     if (plan.estado === 'DESPACHADO' || plan.estado === 'FINALIZADO') {
@@ -217,7 +183,6 @@ export class PlanRutaService {
       // Si venía de una optimización anterior (re-optimizar), liberar sus envíos y pedidos.
       await this.liberarRutasPrevias(planRutaId);
 
-      // 2. Cargar pedidos listos para rutear
       // Criterio (según la consigna): pedidos aprobados y ARMADOS por el depósito,
       // es decir en estado 'preparado', y que NO tengan envioId asignado todavía.
 
@@ -230,7 +195,6 @@ export class PlanRutaService {
         );
       }
 
-      // 3. Cargar camiones disponibles
       const camiones = await this.loadCamionesForOptimization(plan);
       if (camiones.length === 0) {
         throw new BadRequestException(
@@ -238,11 +202,8 @@ export class PlanRutaService {
         );
       }
 
-      // 4. El depósito ya viene incluido en `plan` gracias a PLAN_RUTA_SELECT
-      //    (findOne devuelve plan.deposito). No hace falta re-fetchearlo.
       const deposito = plan.deposito;
 
-      // 5. Dedup comercios + consolidar demandas
       const paradas = this.consolidarParadas(pedidos);
       if (paradas.length === 0) {
         throw new BadRequestException(
@@ -250,8 +211,6 @@ export class PlanRutaService {
         );
       }
 
-      // 6. Preparar input para el solver (coords, demands, timeWindows, etc.)
-      //    y traer la matriz de tiempos desde OSRM.
       const prepared = await this.prepareOptimizerInput(
         deposito,
         paradas,
@@ -259,7 +218,6 @@ export class PlanRutaService {
         plan,
       );
 
-      // 7. Solve
       const solveResult = await this.solver.solve({
         timeMatrix: prepared.timeMatrix,
         demands: prepared.demands,
@@ -285,20 +243,16 @@ export class PlanRutaService {
         );
       }
 
-      // 8. Por cada vehículo, obtener la geometría desde OSRM
-      //    y construir los datos para persistir.
       const enviosData = await this.fetchRouteGeometries(
         solveResult.routes,
         prepared,
       );
 
-      // 9. Mapear nodos dropeados a pedidos no asignables
       const noAsignables = this.mapDroppedToPedidos(
         solveResult.dropped,
         prepared.paradas,
       );
 
-      // 10. Persistir todo en una transacción
       const persisted = await this.persistOptimization(
         planRutaId,
         plan.fecha,
@@ -308,7 +262,6 @@ export class PlanRutaService {
         noAsignables,
       );
 
-      // 11. Marcar PlanRuta como OPTIMIZADO
       await this.prisma.planRuta.update({
         where: { id: planRutaId },
         data: { estado: 'OPTIMIZADO' },
@@ -332,9 +285,7 @@ export class PlanRutaService {
         throw new BadRequestException(`El optimizador no encontró solución: ${err.message}`);
       }
 
-      // Revertir estado a FALLIDO si fue un error nuestro (no de validación)
       if (err instanceof BadRequestException || err instanceof NotFoundException) {
-        // Validación → volver a PENDIENTE
         await this.prisma.planRuta.update({
           where: { id: planRutaId },
           data: { estado: 'PENDIENTE' },
@@ -353,12 +304,6 @@ export class PlanRutaService {
     }
   }
 
-
-
-  // ============================================================
-  // DESPACHO: asignar chofer (y ayudante) a cada camión y sacar los pedidos a la calle
-  // ============================================================
-
   /**
    * Ruteo confirma la hoja: asigna los repartidores a cada envío (camión) y todos los pedidos
    * del plan pasan a "en_ruta". Desde ese momento chofer y ayudante ven la hoja.
@@ -375,7 +320,6 @@ export class PlanRutaService {
       throw new BadRequestException('Solo se puede despachar un plan optimizado.');
     }
 
-    // Exactamente un grupo de repartidores por cada envío del plan.
     const enviosDelPlan = plan.envios.map((e) => e.id);
     const asignados = dto.asignaciones.map((a) => a.envioId);
     if (
@@ -405,7 +349,6 @@ export class PlanRutaService {
       );
     }
 
-    // No pueden estar asignados a otra hoja de ruta ese mismo día.
     const inicio = inicioDiaLocal(plan.fecha);
     const ocupados = await this.prisma.envio.count({
       where: {
@@ -614,7 +557,6 @@ export class PlanRutaService {
     }));
   }
 
-  /** Fechas en las que se puede armar una hoja de ruta (para el selector del front). */
   fechasDisponibles(): string[] {
     return fechasDisponibles();
   }
@@ -682,22 +624,12 @@ export class PlanRutaService {
     });
   }
 
-  /**
-   * Carga los camiones disponibles para el día del PlanRuta.
-   * - disponible = true
-   * - no soft-deleted (deletedAt null)
-   * - no asignados a otro Envio del mismo día
-   *
-   * Solo se consideran los camiones elegidos por el usuario al crear el plan.
-   */
   private async loadCamionesForOptimization(plan: {
     id: number;
     fecha: Date;
     depositoId: number;
     camiones: { id: number }[];
   }) {
-    // Buscar si el PlanRuta fue creado con camionIds explícitos
-    // (no está en el schema todavía — este es el camino default)
     const inicioDelDia = inicioDiaLocal(plan.fecha);
     const finDelDia = new Date(inicioDelDia.getTime() + 24 * 3600 * 1000);
 
@@ -728,8 +660,6 @@ export class PlanRutaService {
   /**
    * Agrupa los pedidos por comercio para que cada comercio sea una sola parada
    * (no múltiples paradas si hay múltiples pedidos al mismo comercio).
-   *
-   * También suma el pesoGramos total por comercio (demanda).
    */
   private consolidarParadas(
     pedidos: Array<{
@@ -774,10 +704,6 @@ export class PlanRutaService {
     return Array.from(porComercio.values());
   }
 
-  /**
-   * Construye el OptimizerPreparedInput a partir de los datos del dominio.
-   * Trae la matriz de tiempos desde OSRM y la convierte al formato del solver.
-   */
   private async prepareOptimizerInput(
     deposito: { latitud: number; longitud: number; horaApertura: string; horaCierre: string },
     paradas: Parada[],
@@ -785,16 +711,11 @@ export class PlanRutaService {
     plan: { fecha: Date; horaLimite: Date },
   ): Promise<OptimizerPreparedInput> {
     // Coords: [deposito, ...paradas] — el depósito SIEMPRE va primero (índice 0).
-    // Anotación explícita del return type del map callback porque TypeScript
-    // no propaga el contextual type `[number, number][]` a través del spread.
-    // Sin la anotación, `[lon, lat]` se infiere como `number[]` (mutable,
-    // podría tener 0 o 1 elementos) y el spread falla el check de tupla.
     const coords: [number, number][] = [
       [deposito.longitud, deposito.latitud],
       ...paradas.map((p): [number, number] => [p.comercio.longitud, p.comercio.latitud]),
     ];
 
-    // 1. Matriz de tiempos desde OSRM
     const { durations } = await this.osrm.table(coords);
 
     // OR-Tools trabaja con enteros, y OSRM devuelve null donde no encuentra camino:
@@ -807,22 +728,16 @@ export class PlanRutaService {
               'Revisá que las coordenadas del depósito y los comercios estén dentro de la zona del mapa cargado en OSRM.',
           );
         }
-        return Math.round(d);
+        // OSRM calcula a flujo libre (sin semáforos, tránsito ni maniobras con un camión): se corrige con un factor.
+        return Math.round(d * factorTransito());
       }),
     );
 
-    // 2. Demanda por nodo (depósito = 0, parada = suma de pesoGramos)
     const demands: number[] = [
       0,
       ...paradas.map((p) => p.pedidos.reduce((sum, ped) => sum + ped.pesoGramos, 0)),
     ];
 
-    // 3. Time windows por nodo en segundos desde medianoche
-    //    Depósito: [horaApertura, horaCierre] del depósito → segundos
-    //    Parada: [horaAperturaVesp, horaCierreVesp] del comercio
-    //    Para simplificar, usamos la ventana VESPERTINA completa del comercio.
-    //    En el futuro se puede modelar la franja matutina + vespertina como
-    //    dos ventanas disjuntas (requiere custom constraint en OR-Tools).
     // Los HH:MM de depósito y comercios son hora local (Argentina): la base tiene que ser
     // medianoche LOCAL, no UTC, o todo queda corrido 3 horas.
     const inicioDelDia = inicioDiaLocal(plan.fecha);
@@ -831,9 +746,7 @@ export class PlanRutaService {
     );
 
     const timeWindows: [number, number][] = [
-      // Depósito: abre a las horaApertura y cierra a la horaLimite del PlanRuta
       [hhmmToSeconds(deposito.horaApertura), horaLimiteSegundos],
-      // Paradas: ventana del comercio (matutina + vespertina combinada)
       ...paradas.map((p) => {
         const abre = hhmmToSeconds(p.comercio.horaAbreMat);
         const cierra = hhmmToSeconds(p.comercio.horaCierreVesp);
@@ -841,10 +754,11 @@ export class PlanRutaService {
       }),
     ];
 
-    // 4. Service times por nodo (depósito = 0, parada = tiempoServicioMin × 60)
+    // 4. Tiempo de descarga por nodo (depósito = 0). Es POR PEDIDO: si un comercio recibe dos pedidos
+    //    en la misma parada, se descargan los dos. tiempoServicioMin se configura por comercio (30 min por defecto).
     const serviceTimes: number[] = [
       0,
-      ...paradas.map((p) => p.comercio.tiempoServicioMin * 60),
+      ...paradas.map((p) => p.comercio.tiempoServicioMin * 60 * p.pedidos.length),
     ];
 
     // 5. Capacidades: convertir kg → gramos para que las unidades coincidan
@@ -864,10 +778,6 @@ export class PlanRutaService {
     };
   }
 
-  /**
-   * Para cada ruta devuelta por el solver, llama a /route de OSRM para
-   * obtener la geometría GeoJSON + distancia + duración.
-   */
   private async fetchRouteGeometries(
     routes: number[][],
     prepared: OptimizerPreparedInput,
@@ -891,14 +801,12 @@ export class PlanRutaService {
         continue;
       }
 
-      // Para /route necesitamos las coords en el orden del route
       const orderedCoords: [number, number][] = route.map(
         (nodeIdx) => prepared.coords[nodeIdx],
       );
 
       const routeResult = await this.osrm.route(orderedCoords);
 
-      // Construir info de cada parada (no del depósito)
       const stops = [];
       for (let k = 1; k < route.length - 1; k++) {
         const nodeIndex = route[k];
@@ -917,7 +825,7 @@ export class PlanRutaService {
         camionId: prepared.camiones[v].id,
         geometry: routeResult.geometry,
         distance: routeResult.distance,
-        duration: routeResult.duration,
+        duration: routeResult.duration * factorTransito(), // mismo ajuste que la matriz del optimizador
         stops,
       });
     }
@@ -925,9 +833,6 @@ export class PlanRutaService {
     return result;
   }
 
-  /**
-   * Mapea los nodeIndex dropeados a pedidos no asignables.
-   */
   private mapDroppedToPedidos(
     dropped: number[],
     paradas: Parada[],
@@ -951,10 +856,6 @@ export class PlanRutaService {
    * Persiste todo en una transacción: crea un Envio por vehículo,
    * asigna pedidos al Envio con su ordenRuta + llegadaEstimada,
    * y setea Envio.rutaOptima + distanciaMetros + duracionSegundos.
-   *
-   * `planFecha` es el día del PlanRuta — se usa para:
-   *   - envio.fechaEntrega (sin hora específica, la ruta se ejecuta durante el día)
-   *   - pedido.llegadaEstimada (inicio del día + arrivalSeconds del solver)
    */
   private async persistOptimization(
     planRutaId: number,
@@ -1011,7 +912,6 @@ export class PlanRutaService {
         duracionTotal += envioData.duration;
         enviosCreados++;
 
-        // Asignar cada parada al Envio
         const route = solveResult.routes[envioData.vehicleIndex];
         const arrivals = solveResult.arrivals[envioData.vehicleIndex];
 
@@ -1044,10 +944,6 @@ export class PlanRutaService {
   }
 }
 
-// ============================================================
-// Utilidades privadas del módulo
-// ============================================================
-
 const DIA_MS = 24 * 3600 * 1000;
 const ROLES_REPARTO = ['chofer', 'ayudante'];
 
@@ -1056,6 +952,12 @@ const horaCorte = () => process.env.RUTEO_HORA_CORTE ?? '10:00';
 const validarCorteActivo = () => (process.env.RUTEO_VALIDAR_CORTE ?? 'true') !== 'false';
 
 const MAX_DIAS_HABILES_ADELANTE = 3;
+// OSRM supone calles libres. En reparto urbano real (semáforos, tránsito, estacionar un camión) se tarda bastante más:
+// los tiempos de manejo se multiplican por este factor. RUTEO_FACTOR_TRANSITO=1 = tiempos de OSRM sin corregir.
+const factorTransito = () => {
+  const f = Number(process.env.RUTEO_FACTOR_TRANSITO ?? 1.6);
+  return Number.isFinite(f) && f >= 1 ? f : 1.6;
+};
 // Lunes a viernes por defecto (0 = domingo). Para sumar sábados: RUTEO_DIAS_HABILES=1,2,3,4,5,6
 const diasHabiles = () => (process.env.RUTEO_DIAS_HABILES ?? '1,2,3,4,5').split(',').map(Number);
 // Feriados como lista "YYYY-MM-DD" separada por comas: RUTEO_FERIADOS=2026-12-08,2026-12-25

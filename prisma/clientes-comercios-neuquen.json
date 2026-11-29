@@ -4,9 +4,9 @@
     {
       "nombre": "Juan",
       "apellido": "López",
-      "email": "juan.lópez.01@example.com",
+      "email": "juan.lopez@puntonorte.com.ar",
       "telefono": "+54 299 6287245",
-      "cuit": "23475970586",
+      "cuit": "23-47597058-6",
       "condicionIva": "MONOTRIBUTO",
       "activo": true,
       "comercios": [
@@ -39,9 +39,9 @@
     {
       "nombre": "María",
       "apellido": "Flores",
-      "email": "maria.flores.02@example.com",
+      "email": "maria.flores@mercadodelvalle.com.ar",
       "telefono": "+54 299 6074750",
-      "cuit": "23261477556",
+      "cuit": "23-26147755-6",
       "condicionIva": "MONOTRIBUTO",
       "activo": false,
       "comercios": [
@@ -74,9 +74,9 @@
     {
       "nombre": "Carlos",
       "apellido": "Aguirre",
-      "email": "carlos.aguirre.03@example.com",
+      "email": "carlos.aguirre@eltrebol.com.ar",
       "telefono": "+54 299 4639458",
-      "cuit": "23162437169",
+      "cuit": "23-16243716-9",
       "condicionIva": "RESPONSABLE_INSCRIPTO",
       "activo": true,
       "comercios": [
@@ -109,9 +109,9 @@
     {
       "nombre": "Laura",
       "apellido": "Navarro",
-      "email": "laura.navarro.04@example.com",
+      "email": "laura.navarro@donmercado.com.ar",
       "telefono": "+54 299 6947944",
-      "cuit": "33348302464",
+      "cuit": "33-34830246-4",
       "condicionIva": "MONOTRIBUTO",
       "activo": true,
       "comercios": [
@@ -144,9 +144,9 @@
     {
       "nombre": "Martín",
       "apellido": "Rodríguez",
-      "email": "martin.rodríguez.05@example.com",
+      "email": "martin.rodriguez@comercialdelsur.com.ar",
       "telefono": "+54 299 5220977",
-      "cuit": "27260979634",
+      "cuit": "27-26097963-4",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -179,9 +179,9 @@
     {
       "nombre": "Lucía",
       "apellido": "Álvarez",
-      "email": "lucia.álvarez.06@example.com",
+      "email": "lucia.alvarez@almacencentral.com.ar",
       "telefono": "+54 299 5237784",
-      "cuit": "23167343465",
+      "cuit": "23-16734346-5",
       "condicionIva": "MONOTRIBUTO",
       "activo": true,
       "comercios": [
@@ -214,9 +214,9 @@
     {
       "nombre": "Diego",
       "apellido": "Herrera",
-      "email": "diego.herrera.07@example.com",
+      "email": "diego.herrera@comercioandino.com.ar",
       "telefono": "+54 299 5042425",
-      "cuit": "23161898279",
+      "cuit": "23-16189827-9",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -249,9 +249,9 @@
     {
       "nombre": "Sofía",
       "apellido": "Ortiz",
-      "email": "sofia.ortiz.08@example.com",
+      "email": "sofia.ortiz@lafamilia.com.ar",
       "telefono": "+54 299 6999120",
-      "cuit": "30334883651",
+      "cuit": "30-33488365-1",
       "condicionIva": "RESPONSABLE_INSCRIPTO",
       "activo": true,
       "comercios": [
@@ -284,9 +284,9 @@
     {
       "nombre": "Pablo",
       "apellido": "Méndez",
-      "email": "pablo.méndez.09@example.com",
+      "email": "pablo.mendez@elencuentro.com.ar",
       "telefono": "+54 299 6085691",
-      "cuit": "30207300884",
+      "cuit": "30-20730088-4",
       "condicionIva": "MONOTRIBUTO",
       "activo": true,
       "comercios": [
@@ -319,9 +319,9 @@
     {
       "nombre": "Valentina",
       "apellido": "Romero",
-      "email": "valentina.romero.10@example.com",
+      "email": "valentina.romero@laplaza.com.ar",
       "telefono": "+54 299 4277620",
-      "cuit": "33381152192",
+      "cuit": "33-38115219-2",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -354,9 +354,9 @@
     {
       "nombre": "Nicolás",
       "apellido": "Acosta",
-      "email": "nicolas.acosta.11@example.com",
+      "email": "nicolas.acosta@elahorro.com.ar",
       "telefono": "+54 299 6414920",
-      "cuit": "23258360052",
+      "cuit": "23-25836005-2",
       "condicionIva": "EXENTO",
       "activo": true,
       "comercios": [
@@ -364,8 +364,8 @@
           "nombre": "El Ahorro",
           "telefono": null,
           "direccion": "Perito Moreno 3822, Neuquén, Neuquén",
-          "latitud": -38.928442,
-          "longitud": -68.024737,
+          "latitud": -38.958222,
+          "longitud": -68.056,
           "horaAbreMat": "08:00",
           "horaCierreMat": "12:00",
           "horaAbreVesp": "16:00",
@@ -389,9 +389,9 @@
     {
       "nombre": "Camila",
       "apellido": "Rojas",
-      "email": "camila.rojas.12@example.com",
+      "email": "camila.rojas@puntoverde.com.ar",
       "telefono": "+54 299 4402184",
-      "cuit": "30135220430",
+      "cuit": "30-13522043-0",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -424,9 +424,9 @@
     {
       "nombre": "Andrés",
       "apellido": "Cabrera",
-      "email": "andres.cabrera.13@example.com",
+      "email": "andres.cabrera@elgalpon.com.ar",
       "telefono": "+54 299 4100570",
-      "cuit": "20103053766",
+      "cuit": "20-10305376-6",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -459,9 +459,9 @@
     {
       "nombre": "Florencia",
       "apellido": "Martínez",
-      "email": "florencia.martínez.14@example.com",
+      "email": "florencia.martinez@lapreferida.com.ar",
       "telefono": "+54 299 5872308",
-      "cuit": "23336657024",
+      "cuit": "23-33665702-4",
       "condicionIva": "RESPONSABLE_INSCRIPTO",
       "activo": true,
       "comercios": [
@@ -494,9 +494,9 @@
     {
       "nombre": "Javier",
       "apellido": "Díaz",
-      "email": "javier.díaz.15@example.com",
+      "email": "javier.diaz@elpuente.com.ar",
       "telefono": "+54 299 5786235",
-      "cuit": "33324528089",
+      "cuit": "33-32452808-9",
       "condicionIva": "RESPONSABLE_INSCRIPTO",
       "activo": true,
       "comercios": [
@@ -529,9 +529,9 @@
     {
       "nombre": "Agustina",
       "apellido": "Fernández",
-      "email": "agustina.fernández.16@example.com",
+      "email": "agustina.fernandez@comerciodelparque.com.ar",
       "telefono": "+54 299 6888737",
-      "cuit": "23416754675",
+      "cuit": "23-41675467-5",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -564,9 +564,9 @@
     {
       "nombre": "Matías",
       "apellido": "Vega",
-      "email": "matias.vega.17@example.com",
+      "email": "matias.vega@puntosur.com.ar",
       "telefono": "+54 299 5309255",
-      "cuit": "30164395738",
+      "cuit": "30-16439573-8",
       "condicionIva": "RESPONSABLE_INSCRIPTO",
       "activo": true,
       "comercios": [
@@ -599,9 +599,9 @@
     {
       "nombre": "Julieta",
       "apellido": "Pérez",
-      "email": "julieta.pérez.18@example.com",
+      "email": "julieta.perez@lacumbre.com.ar",
       "telefono": "+54 299 6626502",
-      "cuit": "23203405634",
+      "cuit": "23-20340563-4",
       "condicionIva": "MONOTRIBUTO",
       "activo": true,
       "comercios": [
@@ -634,9 +634,9 @@
     {
       "nombre": "Federico",
       "apellido": "Gutiérrez",
-      "email": "federico.gutiérrez.19@example.com",
+      "email": "federico.gutierrez@mercadoamigo.com.ar",
       "telefono": "+54 299 4920638",
-      "cuit": "30378440153",
+      "cuit": "30-37844015-3",
       "condicionIva": "MONOTRIBUTO",
       "activo": true,
       "comercios": [
@@ -669,9 +669,9 @@
     {
       "nombre": "Milagros",
       "apellido": "Suárez",
-      "email": "milagros.suárez.20@example.com",
+      "email": "milagros.suarez@elcruce.com.ar",
       "telefono": "+54 299 6217754",
-      "cuit": "23283289982",
+      "cuit": "23-28328998-2",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": false,
       "comercios": [
@@ -704,9 +704,9 @@
     {
       "nombre": "Gabriel",
       "apellido": "Silva",
-      "email": "gabriel.silva.21@example.com",
+      "email": "gabriel.silva@lacosta.com.ar",
       "telefono": "+54 299 6160106",
-      "cuit": "20268711849",
+      "cuit": "20-26871184-9",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -727,9 +727,9 @@
     {
       "nombre": "Victoria",
       "apellido": "González",
-      "email": "victoria.gonzález.22@example.com",
+      "email": "victoria.gonzalez@elceibo.com.ar",
       "telefono": "+54 299 6298887",
-      "cuit": "33118795275",
+      "cuit": "33-11879527-5",
       "condicionIva": "RESPONSABLE_INSCRIPTO",
       "activo": true,
       "comercios": [
@@ -750,9 +750,9 @@
     {
       "nombre": "Tomás",
       "apellido": "Torres",
-      "email": "tomas.torres.23@example.com",
+      "email": "tomas.torres@laherradura.com.ar",
       "telefono": "+54 299 5804677",
-      "cuit": "20497936668",
+      "cuit": "20-49793666-8",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -773,9 +773,9 @@
     {
       "nombre": "Carolina",
       "apellido": "Medina",
-      "email": "carolina.medina.24@example.com",
+      "email": "carolina.medina@puntodeencuentro.com.ar",
       "telefono": "+54 299 5299528",
-      "cuit": "30218174651",
+      "cuit": "30-21817465-1",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -796,9 +796,9 @@
     {
       "nombre": "Facundo",
       "apellido": "Molina",
-      "email": "facundo.molina.25@example.com",
+      "email": "facundo.molina@elanden.com.ar",
       "telefono": "+54 299 5607159",
-      "cuit": "30273263027",
+      "cuit": "30-27326302-7",
       "condicionIva": "MONOTRIBUTO",
       "activo": true,
       "comercios": [
@@ -819,9 +819,9 @@
     {
       "nombre": "Rocío",
       "apellido": "Ruiz",
-      "email": "rocio.ruiz.26@example.com",
+      "email": "rocio.ruiz@mercadodelrio.com.ar",
       "telefono": "+54 299 4015064",
-      "cuit": "23472092685",
+      "cuit": "23-47209268-5",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": false,
       "comercios": [
@@ -842,9 +842,9 @@
     {
       "nombre": "Sebastián",
       "apellido": "Sánchez",
-      "email": "sebastian.sánchez.27@example.com",
+      "email": "sebastian.sanchez@labuenacompra.com.ar",
       "telefono": "+54 299 5406259",
-      "cuit": "23406126072",
+      "cuit": "23-40612607-2",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -865,9 +865,9 @@
     {
       "nombre": "Daniela",
       "apellido": "Benítez",
-      "email": "daniela.benítez.28@example.com",
+      "email": "daniela.benitez@elombu.com.ar",
       "telefono": "+54 299 5114128",
-      "cuit": "23197839937",
+      "cuit": "23-19783993-7",
       "condicionIva": "RESPONSABLE_INSCRIPTO",
       "activo": true,
       "comercios": [
@@ -888,9 +888,9 @@
     {
       "nombre": "Leandro",
       "apellido": "Castro",
-      "email": "leandro.castro.29@example.com",
+      "email": "leandro.castro@comerciallimay.com.ar",
       "telefono": "+54 299 6318296",
-      "cuit": "23120646680",
+      "cuit": "23-12064668-0",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [
@@ -911,9 +911,9 @@
     {
       "nombre": "Micaela",
       "apellido": "Morales",
-      "email": "micaela.morales.30@example.com",
+      "email": "micaela.morales@larotonda.com.ar",
       "telefono": "+54 299 5471589",
-      "cuit": "33407143286",
+      "cuit": "33-40714328-6",
       "condicionIva": "CONSUMIDOR_FINAL",
       "activo": true,
       "comercios": [

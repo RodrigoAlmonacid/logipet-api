@@ -131,12 +131,10 @@ export function armarSerie(pedidos: PedidoVenta[], metrica: Metrica, desglose: D
   return { semanas: semanas.map(etiquetaSemana), series, totalPeriodo };
 }
 
-// ------------------------------------------------------------
 // Comparativas entre vendedores
 //   - Dueño/administración (desglose 'vendedor'): vendedores elegidos (por defecto los 5 mejores) + línea de promedio.
 //     NO hay "Otras": sumar 25 vendedores contra 5 individuales no es comparable.
 //   - Vendedor (desglose 'equipo'): "Yo" contra el promedio del equipo, sin revelar a los demás.
-// ------------------------------------------------------------
 export const MAX_VENDEDORES_COMPARADOS = 8;
 export interface VendedorResumen { id: number; nombre: string; total: number }
 export interface ResultadoVendedores extends ResultadoVentas {
@@ -214,9 +212,7 @@ export function armarEquipo(
   };
 }
 
-// ------------------------------------------------------------
 // Qué puede ver cada usuario
-// ------------------------------------------------------------
 export interface Acceso {
   alcance: 'todos' | 'propios';
   metricas: Metrica[];

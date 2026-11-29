@@ -13,26 +13,9 @@ import {
   SolverInfeasibleError,
 } from './routing-solver.types';
 
-// ============================================================
-// RoutingSolverService — wrapper around Google OR-Tools (routing-wasm).
-//
-// Esta función es PURA: no toca DB, no toca OSRM, no conoce Envio
-// ni Pedido ni Camion. Toma un SolveVrpInput y devuelve un SolveVrpOutput.
-//
-// Internamente:
-//   1. Construye un RoutingModel con un transit callback que incluye
-//      tiempo de viaje + service time del nodo origen.
-//   2. Usa ese callback como arc cost (objetivo: minimizar tiempo total).
-//   3. Agrega dimensión de capacidad (demanda vs capacidad por vehículo).
-//   4. Agrega dimensión de tiempo con el MISMO callback — así el cumulVar
-//      refleja arrival time + service time acumulado.
-//   5. Aplica time windows a los cumulVars.
-//   6. Configura penalidades para permitir drops si es infactible.
-//   7. Solve con PATH_CHEAPEST_ARC + GUIDED_LOCAL_SEARCH (default 5s).
-//   8. Extrae rutas y arrivals desde la solución.
-//
-// API reference: https://github.com/Axelwickm/or-tools-wasm
-// ============================================================
+// Ruteo de vehículos con capacidad y ventanas horarias (CVRPTW) usando Google OR-Tools (routing-wasm).
+// Función pura: no toca la base ni OSRM. Toma un SolveVrpInput y devuelve un SolveVrpOutput.
+// Referencia: https://github.com/Axelwickm/or-tools-wasm
 
 const DEFAULT_TIME_LIMIT_MS = 5_000;
 const DROP_PENALTY = 10_000_000; // penalidad enorme — dropear es último recurso
@@ -50,37 +33,28 @@ export async function solve(input: SolveVrpInput): Promise<SolveVrpOutput> {
   const numNodes = input.timeMatrix.length;
   const { numVehicles, depot } = input;
 
-  // 1. Crear manager + routing model
   const manager = new RoutingIndexManager(numNodes, numVehicles, depot);
   const routing = new RoutingModel(manager);
 
-  // 2. Registrar UN solo transit callback que incluya service time del origen.
+  // Registrar UN solo transit callback que incluya service time del origen.
   //    Esto es el patrón estándar en OR-Tools: el "tiempo de tránsito" de A→B
   //    = travel_time(A,B) + service_time(A). Así, el cumulVar en B incluye
   //    el tiempo de viaje desde A + el service time que pasaste en A.
-  //
   //    IMPORTANTE: OR-Tools exige integers (internamente usa int64). OSRM
   //    devuelve durations como floats (p. ej. 1094.5 segundos). Sin el
   //    Math.round, routing-wasm llama a toInt64() que rechaza cualquier
   //    valor con parte fraccional: "integer must be a safe integer or
   //    bigint, got 1094.5".
-  //
-  //    Redondear a segundos enteros pierde <0.5s de precisión por arco,
-  //    que es despreciable comparado con el ruido del modelo (tráfico,
-  //    semáforos, etc.).
   const transitIndex = routing.registerTransitCallback((fromIdx, toIdx) => {
     const from = manager.indexToNode(fromIdx);
     const to = manager.indexToNode(toIdx);
     return Math.round(input.timeMatrix[from][to] + input.serviceTimes[from]);
   });
 
-  // 3. El costo del arco = tiempo de viaje + service time.
-  //    Minimizamos tiempo total (incluyendo descargas).
+  // El costo del arco = tiempo de viaje + service time.
   routing.setArcCostEvaluatorOfAllVehicles(transitIndex);
 
-  // 4. Dimensión de CAPACIDAD
-  //    demandCallback devuelve la demanda del nodo — no depende del arco.
-  //    addDimensionWithVehicleCapacity permite capacidades distintas por vehículo.
+  // Dimensión de CAPACIDAD
   const demandCallbackIndex = routing.registerUnaryTransitCallback((idx) => {
     const node = manager.indexToNode(idx);
     return Math.round(input.demands[node]);
@@ -94,13 +68,10 @@ export async function solve(input: SolveVrpInput): Promise<SolveVrpOutput> {
     'Capacity',
   );
 
-  // 5. Dimensión de TIEMPO con el MISMO transit callback
-  //    El cumulVar(index) en la dimensión Time representa el tiempo absoluto
-  //    de llegada a ese nodo + service times acumulados.
+  // Dimensión de TIEMPO con el MISMO transit callback
   //    - slackMax = SECONDS_PER_DAY: permite esperar si llegás antes al nodo
   //      (vendedor llega a las 10:00 pero el comercio abre a las 10:30 →
   //      espera 30 min = slack).
-  //    - capacity = SECONDS_PER_DAY: una ruta no puede durar más de 24h.
   //    - fixStartCumulToZero = false: queremos horarios absolutos (08:00 = 28800s),
   //      no relativos al arranque del vehículo.
   routing.addDimension(
@@ -113,8 +84,7 @@ export async function solve(input: SolveVrpInput): Promise<SolveVrpOutput> {
 
   const timeDimension = routing.getDimensionOrDie('Time');
 
-  // 6. Time windows por nodo
-  //    El cumulVar de cada nodo debe caer dentro de su [earliest, latest].
+  // Time windows por nodo
   //    Para el depósito, aplicamos la ventana a CADA start/end de vehículo
   //    para que arranquen y terminen dentro del horario operativo.
   for (let node = 0; node < numNodes; node++) {
@@ -128,13 +98,12 @@ export async function solve(input: SolveVrpInput): Promise<SolveVrpOutput> {
         timeDimension.cumulVar(endIdx).setRange(BigInt(earliest), BigInt(latest));
       }
     } else {
-      // Parada normal
       const idx = manager.nodeToIndex(node);
       timeDimension.cumulVar(idx).setRange(BigInt(earliest), BigInt(latest));
     }
   }
 
-  // 7. Penalidades por drop — permite que OR-Tools omita un nodo si es
+  // Penalidades por drop — permite que OR-Tools omita un nodo si es
   //    infactible en vez de declarar el problema sin solución. El caller
   //    decide qué hacer con los nodos dropeados.
   for (let node = 0; node < numNodes; node++) {
@@ -142,12 +111,10 @@ export async function solve(input: SolveVrpInput): Promise<SolveVrpOutput> {
     routing.addDisjunction([manager.nodeToIndex(node)], BigInt(DROP_PENALTY));
   }
 
-  // 8. Configurar search parameters
   const timeLimitMs = input.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS;
   const timeLimitSeconds = Math.floor(timeLimitMs / 1000);
   const timeLimitNanos = (timeLimitMs % 1000) * 1_000_000;
 
-  // 9. Solve
   const result = await routing.solve({
     executor: 'direct', // Node.js usa direct; 'worker' es para browser
     firstSolutionStrategy: FirstSolutionStrategy.PATH_CHEAPEST_ARC,
@@ -155,11 +122,7 @@ export async function solve(input: SolveVrpInput): Promise<SolveVrpOutput> {
     timeLimit: { seconds: timeLimitSeconds, nanos: timeLimitNanos },
   });
 
-  // 10. Mapear el status nativo a nuestro union type
   const status = mapStatus(result.status);
-
-  // mapStatus acepta unknown porque routing-wasm exporta RoutingSearchStatus
-  // como un enum/string-literal-union propio. String() funciona para ambos.
 
   if (!result.assignment) {
     if (status === 'INFEASIBLE' || status === 'FAIL' || status === 'FAIL_TIMEOUT') {
@@ -173,7 +136,6 @@ export async function solve(input: SolveVrpInput): Promise<SolveVrpOutput> {
     );
   }
 
-  // 11. Extraer rutas y arrivals
   const { routes, arrivals, dropped } = extractRoutesAndArrivals(
     routing,
     manager,
@@ -192,10 +154,6 @@ export async function solve(input: SolveVrpInput): Promise<SolveVrpOutput> {
     objectiveValue,
   };
 }
-
-// ============================================================
-// Helpers privados
-// ============================================================
 
 function validateInput(input: SolveVrpInput): void {
   const n = input.timeMatrix.length;
@@ -320,17 +278,6 @@ function mapStatus(nativeStatus: unknown): SolveVrpOutput['status'] {
  *   Por lo tanto, arrivals[v][k] representa "cuándo llegó el vehículo v al
  *   nodo routes[v][k], contando desde medianoche, incluyendo el service
  *   time del nodo ANTERIOR pero NO el de este nodo".
- *
- *   Ejemplo: ruta [0, 3, 0], arrivals [28800, 29400, 30000]
- *     - Salida del depósito a las 08:00:00 (28800s)
- *     - Llegada a parada 3 a las 08:10:00 (29400s) — incluye el travel time
- *       del depósito a 3 (300s = 5min) + service time del depósito (0s).
- *       Pero NO incluye el service time de 3 todavía.
- *     - Llegada al depósito a las 08:20:00 (30000s) — incluye el travel time
- *       3→0 + el service time de 3 (10 min).
- *
- *   PlanRutaService debería usar arrivals[v][k] para Pedido.llegadaEstimada
- *   cuando routes[v][k] es una parada real (no el depósito).
  */
 function extractRoutesAndArrivals(
   routing: RoutingModel,
@@ -367,7 +314,6 @@ function extractRoutesAndArrivals(
       index = assignment.value(nextVar);
     }
 
-    // Agregar el end (depósito final)
     const endIdx = routing.end(v);
     const endNode = manager.indexToNode(endIdx);
     route.push(endNode);
