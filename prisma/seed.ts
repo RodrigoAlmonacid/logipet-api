@@ -1,4 +1,3 @@
-
 import 'dotenv/config';
 
 import { PrismaClient, Especie } from '@prisma/client';
@@ -13,6 +12,7 @@ import { nombreAleatorio, apellidoAleatorio } from './fakerName.helper';
 import { PERMISOS as P } from '../src/utils/permisos.constants';
 import { randomInt } from 'crypto';
 import { popularidad, elegirPonderados, factorEstacional, seedStockCoherente } from './seed-demanda';
+import { DEMO_PASS, seedUsuariosDemo } from './demo-usuarios';
 
 const prisma = new PrismaClient();
 
@@ -21,9 +21,7 @@ const EMPLEADOS_EXTRA = 18;
 
 faker.seed(2026);
 
-// --------------------------------------------------
 // ESTADOS
-// --------------------------------------------------
 
 const ESTADOS = [
   'borrador',
@@ -51,9 +49,7 @@ const DESCRIPCIONES_ESTADOS: Record<string, string> = {
   cancelado: 'Cancelado',
 };
 
-// --------------------------------------------------
 // ROLES Y PERMISOS
-// --------------------------------------------------
 
 // Criterio:
 //   PEDIDO_VIEW      = "tengo pedidos propios" (solo vendedores).
@@ -152,9 +148,7 @@ const ROLES: Record<string, { descripcion: string; permisos: string[] }> = {
   },
 };
 
-// --------------------------------------------------
 // INTERFAZ DEL CATÁLOGO
-// --------------------------------------------------
 
 interface ArticuloImport {
   marca: string;
@@ -170,14 +164,11 @@ interface ArticuloImport {
   volumenCm3?: number | null;
 }
 
-// --------------------------------------------------
 // CATÁLOGOS
-// --------------------------------------------------
 
 async function seedCatalogos() {
   console.log('Cargando catálogos...');
 
-  // Estados
   await prisma.$transaction(
     ESTADOS.map((nombre) =>
       prisma.estado.upsert({
@@ -193,7 +184,6 @@ async function seedCatalogos() {
     ),
   );
 
-  // Alícuotas de IVA
   const alicuotas = [
     { codigoAfip: 3, porcentaje: 0, descripcion: 'Exento / 0%' },
     { codigoAfip: 4, porcentaje: 10.5, descripcion: 'Reducida' },
@@ -217,14 +207,11 @@ async function seedCatalogos() {
   console.log('Catálogos cargados correctamente');
 }
 
-// --------------------------------------------------
 // PERMISOS Y ROLES
-// --------------------------------------------------
 
 async function seedRolesYPermisos() {
   console.log('Cargando permisos y roles...');
 
-  // Crear permisos
   for (const codigo of Object.values(P)) {
     await prisma.permiso.upsert({
       where: { codigo },
@@ -233,7 +220,6 @@ async function seedRolesYPermisos() {
     });
   }
 
-  // Crear roles y asignar permisos
   for (const [nombre, { descripcion, permisos }] of Object.entries(ROLES)) {
     const refs = permisos.map((codigo) => ({ codigo }));
 
@@ -260,9 +246,7 @@ async function seedRolesYPermisos() {
   console.log('Roles y permisos cargados correctamente');
 }
 
-// --------------------------------------------------
 // EMPLEADOS
-// --------------------------------------------------
 
 async function seedEmpleados() {
   console.log('Cargando empleados...');
@@ -288,7 +272,6 @@ async function seedEmpleados() {
     throw new Error('No se encontraron roles de gestión');
   }
 
-  // Usuarios principales
   const empleadosPrincipales = [
     {
       email: 'rodrigo@logipet.com',
@@ -334,8 +317,10 @@ async function seedEmpleados() {
     });
   }
 
-  // Empleados ficticios
-  const passwordHash = await bcrypt.hash('Logipet1234', SALT);
+  // Un usuario de demo por rol (contraseña única, ver demo-usuarios.ts). Gerencia se crea en seed-proyeccion.
+  await seedUsuariosDemo(prisma, Object.keys(ROLES));
+
+  // Empleados ficticios (relleno para el histórico; no se usan para entrar)
 
   const distribucionRoles = [
     { nombre: 'vendedor', cantidad: 30 },
@@ -348,6 +333,8 @@ async function seedEmpleados() {
   ];
 
   let n = 3;
+  const emailsUsados = new Set<string>();
+  const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 
   for (const { nombre, cantidad } of distribucionRoles) {
     const rol = rolesGestion.find(
@@ -361,18 +348,22 @@ async function seedEmpleados() {
     for (let i = 0; i < cantidad; i++) {
       const numero = n++;
       const numCuil = randomInt(100000, 9999999);
-      const email = `empleado${String(numero).padStart(2, '0')}@logipet-demo.com`;
       const cuil = `20-${String(10000000 + numCuil).padStart(8, '0')}-9`;
+      const nombre = nombreAleatorio();
+      const apellido = apellidoAleatorio();
+      let email = `${sinTildes(nombre)}.${sinTildes(apellido)}@logipet.com`;
+      for (let k = 2; emailsUsados.has(email); k++) email = `${sinTildes(nombre)}.${sinTildes(apellido)}${k}@logipet.com`;
+      emailsUsados.add(email);
 
       await prisma.empleado.upsert({
         where: { email },
         update: {},
         create: {
           email,
-          pass: passwordHash,
-          nombre: nombreAleatorio(),
-          apellido: apellidoAleatorio(),
-          legajo: `prueba-${numero}`,
+          pass: await bcrypt.hash(DEMO_PASS, SALT),
+          nombre,
+          apellido,
+          legajo: `LP-${String(numero).padStart(4, '0')}`,
           cuil,
           activo: true,
           roles: {
@@ -386,9 +377,7 @@ async function seedEmpleados() {
   console.log('Empleados cargados correctamente');
 }
 
-// --------------------------------------------------
 // MARCAS Y ARTÍCULOS
-// --------------------------------------------------
 
 async function seedArticulos() {
   console.log('Cargando marcas y artículos...');
@@ -402,7 +391,6 @@ async function seedArticulos() {
     where: { porcentaje: 21 },
   });
 
-  // Crear marcas y guardar sus IDs
   const marcas = new Map<string, number>();
 
   for (const nombre of new Set(catalogo.map((a) => a.marca))) {
@@ -415,7 +403,6 @@ async function seedArticulos() {
     marcas.set(nombre, marca.id);
   }
 
-  // Crear o actualizar artículos
   for (const { marca, ...articulo } of catalogo) {
     const marcaId = marcas.get(marca);
 
@@ -478,9 +465,7 @@ async function seedClientes() {
   console.log(`${clientes.length} clientes cargados correctamente`);
 }
 
-// --------------------------------------------------
 // PEDIDOS HISTÓRICOS
-// --------------------------------------------------
 
 const PEDIDOS_HISTORICOS = 3000;
 
@@ -503,6 +488,7 @@ const MOTIVOS_CANCELACION: MotivoBaja[] = [
 ];
 
 const redondear = (n: number) => Math.round(n * 100) / 100;
+const DIA_MS = 24 * 60 * 60 * 1000;
 
 function elegir<T>(items: T[]): T {
   return items[randomInt(0, items.length)];
@@ -535,13 +521,15 @@ function mezclar<T>(items: T[]): T[] {
 async function seedPedidosHistoricos() {
   console.log('Generando pedidos históricos (7-8 días de ciclo por pedido)...');
 
+  // Fechas relativas a hoy: dos años de historia que terminan ayer, así el dashboard nunca queda "viejo".
+  // (Conviene re-seedear el día antes de una demo.)
+  // `ahora` es la medianoche local (AR) de hoy: el histórico termina ayer y no ocupa camiones del día.
+  const ahora = new Date(`${new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)}T00:00:00.000-03:00`).getTime();
+  const fechaInicio = new Date(ahora - 2 * 365 * DIA_MS);
+  const fechaFinPedidos = new Date(ahora - DIA_MS / 2);
+
   const yaExisten = await prisma.pedido.count({
-    where: {
-      createdAt: {
-        gte: new Date('2024-11-04T00:00:00.000Z'),
-        lt: new Date('2026-11-05T00:00:00.000Z'),
-      },
-    },
+    where: { createdAt: { gte: fechaInicio, lt: new Date(ahora) } },
   });
 
   if (yaExisten > 0) {
@@ -567,7 +555,6 @@ async function seedPedidosHistoricos() {
     include: { alicuotaIva: true },
   });
 
-  // Empleados por rol
   const vendedores = await prisma.empleado.findMany({ where: { activo: true, roles: { some: { nombre: 'vendedor' } } } });
   const choferes = await prisma.empleado.findMany({ where: { activo: true, roles: { some: { nombre: 'chofer' } } } });
   const admins = await prisma.empleado.findMany({ where: { activo: true, roles: { some: { nombre: 'administracion' } } } });
@@ -591,10 +578,6 @@ async function seedPedidosHistoricos() {
       create: cData,
     }));
   }
-
-  // Desplazamos la fecha fin máxima para que el pedido tenga al menos 8 días libres antes del presente
-  const fechaInicio = new Date('2024-11-04T00:00:00.000Z');
-  const fechaFinPedidos = new Date('2026-10-25T23:59:59.000Z'); // Deja 9 días de margen
 
   const motivosCancelacion = ['ARREPENTIMIENTO', 'PRODUCTO_DANADO', 'CLIENTE_RECHAZO'] as MotivoBaja[];
 
@@ -664,10 +647,10 @@ async function seedPedidosHistoricos() {
     }
 
     // -- 2. REPARTIR 7 a 8 DÍAS ENTRE LOS ESTADOS DE LA SECUENCIA --
+    // Los pedidos de la última semana se resuelven más rápido: todo el ciclo tiene que terminar antes de hoy.
     const diasTotales = 7 + Math.random(); // 7.0 a 8.0 días aprox.
-    const msTotales = diasTotales * 24 * 60 * 60 * 1000;
+    const msTotales = Math.min(diasTotales * DIA_MS, (ahora - fechaPedido.getTime()) * 0.9);
 
-    // Creamos "pesos" aleatorios para cada transición
     const pesos = Array.from({ length: secuenciaEstados.length - 1 }, () => Math.random());
     const sumaPesos = pesos.reduce((a, b) => a + b, 0);
 
@@ -680,7 +663,6 @@ async function seedPedidosHistoricos() {
       let fechaFinEstado = null;
 
       if (s < secuenciaEstados.length - 1) {
-        // Calcular tiempo hasta el siguiente estado basado en su "peso"
         const msFraccion = msTotales * (pesos[s] / sumaPesos);
         fechaFinEstado = new Date(fechaActual.getTime() + msFraccion);
       }
@@ -761,7 +743,6 @@ async function seedPedidosHistoricos() {
   }
   pedidos.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
-  // 4. INSERTAR EN BASE DE DATOS
   const envioIds = new Map<string, number>();
 
   for (const [clave, envioData] of enviosPorFechaCamion.entries()) {
@@ -774,7 +755,6 @@ async function seedPedidosHistoricos() {
     });
     envioIds.set(clave, envio.id);
   }
-
 
   for (let i = 0; i < pedidos.length; i++) {
     const pedido = pedidos[i];
@@ -848,9 +828,7 @@ async function seedDepositos() {
   console.log(`${DEPOSITOS_NEUQUEN.length} depósitos cargados correctamente`);
 }
 
-// --------------------------------------------------
 // EJECUCIÓN PRINCIPAL
-// --------------------------------------------------
 
 async function main() {
   console.log('====================================');
@@ -879,5 +857,3 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
-
-

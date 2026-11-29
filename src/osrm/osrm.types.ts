@@ -1,10 +1,8 @@
-// ============================================================
 // OSRM types — espejo tipado de las respuestas de la API HTTP
 // de OSRM v5/v26. No todos los campos vienen siempre; los que
 // pueden faltar están marcados como opcionales.
 //
 // Documentación: https://project-osrm.org/docs/v5.5.1/api/
-// ============================================================
 
 /** Coordenada geográfica en el orden que usa OSRM: [longitud, latitud]. */
 export type Coord = [number, number];
@@ -23,9 +21,7 @@ export interface OsrmWaypoint {
   location: Coord;
 }
 
-// ------------------------------------------------------------
 // /table
-// ------------------------------------------------------------
 
 export interface OsrmTableResponse {
   code: 'Ok' | string;
@@ -36,9 +32,7 @@ export interface OsrmTableResponse {
   fallback_speed_cells?: [number, number][];
 }
 
-// ------------------------------------------------------------
 // /route
-// ------------------------------------------------------------
 
 export interface OsrmRouteLeg {
   distance: number; // metros
@@ -80,11 +74,9 @@ export interface OsrmRouteResponse {
   waypoints: OsrmWaypoint[];
 }
 
-// ------------------------------------------------------------
 // Salida normalizada que el resto del dominio va a consumir
 // (no es la respuesta cruda de OSRM — la lavamos acá para no
 // filtrar detalles internos a PlanRutaService).
-// ------------------------------------------------------------
 
 export interface TableResult {
   durations: number[][]; // segundos

@@ -18,6 +18,7 @@ import { DepositoModule } from './deposito/deposito.module';
 import { PlanRutaModule } from './plan-ruta/plan-ruta.module';
 import { ReabastecimientoModule } from './reabastecimiento/reabastecimiento.module';
 import { CamionModule } from './camion/camion.module';
+import { ProyeccionModule } from './proyeccion/proyeccion.module';
 
 
 @Module({
@@ -38,6 +39,7 @@ import { CamionModule } from './camion/camion.module';
     PlanRutaModule,
     ReabastecimientoModule,
     CamionModule,
+    ProyeccionModule,
   ],
   controllers: [AppController],
   providers: [AppService, PrismaService],

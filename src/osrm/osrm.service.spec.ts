@@ -4,22 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { OsrmService } from './osrm.service';
 
-// ============================================================
-// Tests del OsrmService con fetch mockeado (Jest native ESM).
-//
-// Correr con:  docker compose exec api npm test   (== NODE_OPTIONS=--experimental-vm-modules jest)
-//
 // IMPORTANTE: en modo ESM nativo, Jest NO inyecta globals automáticamente.
 // Por eso importamos { jest } explícitamente desde '@jest/globals'.
-// (describe / it / expect / beforeEach / afterEach sí están disponibles
-//  como globals, pero `jest.fn()` y `jest.restoreAllMocks()` requieren
-//  el import explícito.)
-//
-// FIX HISTÓRICO (línea ~112): la aserción de URL usaba %2C (encoded)
-// pero OSRM acepta comas literales en el PATH de la URL — las comas
-// sólo se encodean en query strings, no en path segments. El test
-// ahora verifica la URL con coma literal: '-68.0591,-38.9414'.
-// ============================================================
 
 const OSRM_URL = 'http://osrm-test:5000';
 
@@ -88,10 +74,7 @@ describe('OsrmService', () => {
     jest.restoreAllMocks();
   });
 
-
-  // ------------------------------------------------------------
   // table()
-  // ------------------------------------------------------------
 
   describe('table()', () => {
     it('devuelve durations y distances cuando OSRM responde Ok', async () => {
@@ -108,7 +91,6 @@ describe('OsrmService', () => {
       expect(result.durations).toEqual(validTableResponse.durations);
       expect(result.distances).toEqual(validTableResponse.distances);
 
-      // Verificamos que llamó al endpoint correcto con annotations=duration,distance
       const calledUrl = fetchMock.mock.calls[0][0] as string;
       expect(calledUrl).toContain('/table/v1/driving/');
       expect(calledUrl).toContain('annotations=duration%2Cdistance'); // query string still encoded
@@ -158,9 +140,7 @@ describe('OsrmService', () => {
     });
   });
 
-  // ------------------------------------------------------------
   // route()
-  // ------------------------------------------------------------
 
   describe('route()', () => {
     it('devuelve geometry + distance + duration cuando OSRM responde Ok', async () => {
@@ -220,9 +200,7 @@ describe('OsrmService', () => {
     });
   });
 
-  // ------------------------------------------------------------
   // Errores HTTP / red
-  // ------------------------------------------------------------
 
   describe('manejo de errores', () => {
     it('lanza ServiceUnavailableException si OSRM responde 500', async () => {
@@ -279,7 +257,6 @@ describe('OsrmService', () => {
               reject(err);
             });
           }
-          // Disparamos el abort manualmente después de 10ms
           setTimeout(() => {
             const err = new Error('The operation was aborted');
             err.name = 'AbortError';
@@ -297,9 +274,7 @@ describe('OsrmService', () => {
     });
   });
 
-  // ------------------------------------------------------------
   // Caso real: datos del Neuquén (sanity check del formato)
-  // ------------------------------------------------------------
 
   describe('integración real (data fixture)', () => {
     it('procesa correctamente la respuesta real de Neuquén que vimos en Batch 1', async () => {

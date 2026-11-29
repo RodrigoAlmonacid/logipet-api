@@ -28,6 +28,20 @@ const PEDIDO_INCLUDE = {
   operario: EMPLEADO_RESUMEN,
 };
 
+// Fila de listado: solo las columnas de la tabla y el estado vigente (sin líneas ni historial completo).
+const PEDIDO_RESUMEN = {
+  id: true,
+  importe: true,
+  pesoGramos: true,
+  createdAt: true,
+  empleadoId: true,
+  cliente: { select: { id: true, nombre: true, apellido: true } },
+  comercio: { select: { id: true, nombre: true, direccion: true } },
+  empleado: EMPLEADO_RESUMEN,
+  articulos: { select: { cantidad: true, pesoUnitarioGramos: true } }, // solo para saber si el peso está completo
+  historialEstados: { where: { fechaFin: null }, include: { estado: true } },
+} satisfies Prisma.PedidoSelect;
+
 
 @Injectable()
 export class PedidoService {
@@ -190,20 +204,22 @@ export class PedidoService {
     const soloPropios =
       def.alcance === 'propios' || (def.alcance === 'segun-view-all' && !this.veTodos(user));
 
-    const pedidos = await this.prisma.pedido.findMany({
-      where: {
-        ...(soloPropios ? { empleadoId: user.id } : {}),
-        historialEstados: { some: { fechaFin: null, estado: { nombre: { in: def.estados } } } },
-      },
-      include: PEDIDO_INCLUDE,
-    });
-
-    // orden de llegada al estado actual (no por id)
-    const desde = (p: (typeof pedidos)[number]) => estadoActivoDe(p.historialEstados).fechaCreac.getTime();
+    const where = {
+      ...(soloPropios ? { empleadoId: user.id } : {}),
+      historialEstados: { some: { fechaFin: null, estado: { nombre: { in: def.estados } } } },
+    };
     const dir = def.orden === 'asc' ? 1 : -1;
-    pedidos.sort((a, b) => dir * (desde(a) - desde(b)));
+    // orden de llegada al estado actual (no por id)
+    const ordenar = <T extends { historialEstados: { fechaFin: Date | null; fechaCreac: Date; estadoId: number; estado: { nombre: string } }[] }>(lista: T[]) =>
+      lista.sort((a, b) => dir * (estadoActivoDe(a.historialEstados).fechaCreac.getTime() - estadoActivoDe(b.historialEstados).fechaCreac.getTime()));
 
-    return pedidos.map((p) => this.conLineasCalculadas(p));
+    if (def.resumen) {
+      const pedidos = await this.prisma.pedido.findMany({ where, select: PEDIDO_RESUMEN });
+      return ordenar(pedidos).map(({ articulos, ...p }) => ({ ...p, pesoIncompleto: calcularPeso(articulos).pesoIncompleto }));
+    }
+
+    const pedidos = await this.prisma.pedido.findMany({ where, include: PEDIDO_INCLUDE });
+    return ordenar(pedidos).map((p) => this.conLineasCalculadas(p));
   }
 
   private tieneBandeja(user: AuthUser) {
@@ -329,7 +345,7 @@ export class PedidoService {
     await tx.pedido.update({ where: { id: pedidoId }, data: { stockDescontado: false } });
   }
 
-  // vendedor: borrador -> pendiente (reemplaza tu confirmar actual)
+  // vendedor: borrador -> pendiente
   async confirmar(id: number, empleadoId: number) {
     const pedido = await this.prisma.pedido.findUniqueOrThrow({ where: { id } });
     this.asegurarPropietario(pedido, empleadoId);

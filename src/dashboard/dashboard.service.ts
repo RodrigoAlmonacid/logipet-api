@@ -1,16 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ReabastecimientoService } from '../reabastecimiento/reabastecimiento.service';
 
-// Estados que cuentan como venta concretada. Ajustalo al nombre real del estado
-// final en tu tabla Estado (el mismo que usa el seed).
 const ESTADOS_VENTA = ['entregado'];
 
-// El promedio semanal se calcula con las unidades vendidas en las últimas N semanas.
-const SEMANAS_VENTANA = 4;
-const MS_SEMANA = 7 * 24 * 60 * 60 * 1000;
-// Stock ideal = 2 semanas de ventas. Se alerta cuando el stock cae por debajo de este % del ideal.
-const UMBRAL_ALERTA = 0.3;
 // En la torta se muestran las N marcas con más unidades; el resto se agrupa en "Otras".
 const MAX_MARCAS = 5;
 const TOP_COMERCIOS = 5;
@@ -43,13 +37,15 @@ export interface ResumenVentas {
   marcas: { nombre: string; unidades: number }[];
 }
 
+/** Artículo en estado crítico según el asistente de reabastecimiento: se agota antes de que llegue la compra. */
 export interface AlertaStock {
   id: number;
   nombre: string;
   presentacion: string;
   stock: number;
-  ventasPromedioSemanal: number;
-  stockIdeal: number;
+  demandaSemanal: number;
+  puntoReposicion: number;
+  cantidadSugerida: number;
 }
 
 export interface ResumenDashboard {
@@ -59,27 +55,30 @@ export interface ResumenDashboard {
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reabastecimiento: ReabastecimientoService,
+  ) {}
 
   async resumen(): Promise<ResumenDashboard> {
-    const [pedidos, articulos] = await Promise.all([
+    const [pedidos, reposicion] = await Promise.all([
       this.prisma.pedido.findMany({
         where: {
-          // mismo criterio de "estado actual" que usa PedidoService.findAll
           historialEstados: { some: { fechaFin: null, estado: { nombre: { in: ESTADOS_VENTA } } } },
         },
         select: SELECT_VENTA,
       }),
-      this.prisma.articulo.findMany({
-        where: { deletedAt: null },
-        select: { id: true, nombre: true, presentacion: true, stock: true },
-      }),
+      this.reabastecimiento.resumen(),
     ]);
 
-    return {
-      ventas: this.resumirVentas(pedidos),
-      alertasStock: this.alertasStock(pedidos, articulos),
-    };
+    // Mismo cálculo que /reabastecimiento (pronóstico + nivel de servicio), ya ordenado por urgencia.
+    const alertasStock: AlertaStock[] = reposicion.items
+      .filter((i) => i.urgencia === 'critico')
+      .map(({ id, nombre, presentacion, stock, demandaSemanal, puntoReposicion, cantidadSugerida }) => ({
+        id, nombre, presentacion, stock, demandaSemanal, puntoReposicion, cantidadSugerida,
+      }));
+
+    return { ventas: this.resumirVentas(pedidos), alertasStock };
   }
 
   private resumirVentas(pedidos: PedidoVenta[]): ResumenVentas | null {
@@ -140,34 +139,5 @@ export class DashboardService {
       mejoresComercios: [...comercios.values()].sort((a, b) => b.total - a.total).slice(0, TOP_COMERCIOS),
       marcas,
     };
-  }
-
-  private alertasStock(
-    pedidos: PedidoVenta[],
-    articulos: { id: number; nombre: string; presentacion: string; stock: number }[],
-  ): AlertaStock[] {
-    const desde = Date.now() - SEMANAS_VENTANA * MS_SEMANA;
-    const vendidas = new Map<number, number>();
-
-    for (const ped of pedidos) {
-      if (ped.createdAt.getTime() < desde) {
-        continue;
-      }
-      for (const d of ped.articulos) {
-        vendidas.set(d.articuloId, (vendidas.get(d.articuloId) ?? 0) + d.cantidad);
-      }
-    }
-
-    return articulos
-      .map((a) => {
-        const ventasPromedioSemanal = Math.ceil((vendidas.get(a.id) ?? 0) / SEMANAS_VENTANA);
-        return { ...a, ventasPromedioSemanal, stockIdeal: ventasPromedioSemanal * 2 };
-      })
-      // sin ventas recientes no hay nada que reponer
-      .filter((a) => 
-         a.stock === 0 || 
-         (a.ventasPromedioSemanal > 0 && a.stock <= a.stockIdeal * UMBRAL_ALERTA)
-      )
-      .sort((a, b) => a.stock - b.stock);
   }
 }

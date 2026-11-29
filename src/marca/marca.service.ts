@@ -62,7 +62,6 @@ export class MarcaService {
   async remove(id: number) {
     await this.findOne(id);
 
-    // Opcional: bloquear si hay artículos activos que la referencian.
     const articulosActivos = await this.prisma.articulo.count({
       where: { marcaId: id, deletedAt: null },
     });

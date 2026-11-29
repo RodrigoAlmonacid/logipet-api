@@ -1,12 +1,8 @@
 import { IsBoolean, IsLatitude, IsLongitude, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 
-// ============================================================
-// DTO para crear un depósito.
-//
 // Convención: las horas se guardan como strings "HH:MM" porque
 // así las persistimos en PostgreSQL (sin timezone headaches) y
 // así las usa Comercio.horaAbreMat etc. en el schema existente.
-// ============================================================
 
 const HORA_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/; // 00:00 - 23:59
 

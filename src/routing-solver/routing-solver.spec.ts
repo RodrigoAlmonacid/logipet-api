@@ -5,22 +5,13 @@ import {
   SolverInfeasibleError,
 } from './routing-solver.types';
 
-// ============================================================
-// Tests del RoutingSolver.
-//
 // Estos tests cargan el runtime WASM de OR-Tools, así que el primer
 // test tarda ~5-10s (carga del wasm). Los subsiguientes usan el
 // runtime cacheado y son rápidos.
-//
-// Correr con:  docker compose exec api npx jest src/routing-solver/routing-solver.spec.ts
-//
 // Fixture: 4 nodos (1 depósito + 3 paradas), 2 vehículos.
 // Tiempos simétricos y simples para que el resultado sea predecible.
-// ============================================================
 
-// ------------------------------------------------------------
 // FIXTURE: 4 nodos, 2 vehículos
-// ------------------------------------------------------------
 //
 //    0 (depósito, demanda 0)
 //   / \
@@ -92,17 +83,14 @@ describe('RoutingSolverService', () => {
       expect(result.status).not.toBe('FAIL');
       expect(result.status).not.toBe('INFEASIBLE');
 
-      // 2 vehículos → 2 rutas
       expect(result.routes).toHaveLength(2);
       expect(result.arrivals).toHaveLength(2);
 
-      // Cada ruta empieza y termina en el depósito (nodo 0)
       for (const route of result.routes) {
         expect(route[0]).toBe(0);
         expect(route[route.length - 1]).toBe(0);
       }
 
-      // Las 3 paradas deben estar asignadas a algún vehículo
       const allStops = new Set<number>();
       for (const route of result.routes) {
         for (const node of route) {
@@ -114,7 +102,6 @@ describe('RoutingSolverService', () => {
       expect(allStops.has(2)).toBe(true);
       expect(allStops.has(3)).toBe(true);
 
-      // No debe haber nodos dropeados
       expect(result.dropped).toHaveLength(0);
 
       // Los arrival times deben ser timestamps razonables (entre 08:00 y 20:00)
@@ -125,7 +112,6 @@ describe('RoutingSolverService', () => {
         }
       }
 
-      // El objectiveValue debe ser positivo (suma de tiempos)
       expect(result.objectiveValue).toBeGreaterThan(0);
     });
 
@@ -139,8 +125,6 @@ describe('RoutingSolverService', () => {
           totalDemand += FIXTURE_INPUT.demands[node];
         }
         // La capacidad del vehículo v (sumando sólo paradas, no depósito al final)
-        // El depósito al inicio y final tiene demanda 0, así que totalDemand
-        // = suma real de demandas de las paradas visitadas.
         expect(totalDemand).toBeLessThanOrEqual(FIXTURE_INPUT.vehicleCapacities[v]);
       }
     });
@@ -152,7 +136,6 @@ describe('RoutingSolverService', () => {
         const route = result.routes[v];
         const times = result.arrivals[v];
 
-        // La cantidad de arrival times debe coincidir con la cantidad de nodos en la ruta
         expect(times).toHaveLength(route.length);
 
         // Los tiempos deben ser no-decrecientes (siempre vamos hacia adelante en el tiempo)

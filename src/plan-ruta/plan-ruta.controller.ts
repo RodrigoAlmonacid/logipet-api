@@ -20,15 +20,6 @@ import { DespacharPlanRutaDto } from './dto/despachar-plan-ruta.dto';
 import { OptimizePlanRutaDto } from './dto/optimize-plan-ruta.dto';
 import { PlanRutaService } from './plan-ruta.service';
 
-// ============================================================
-// PlanRutaController — endpoints REST para planes de ruta.
-//
-// Sigue el mismo patrón que DepositoController y EmpleadoController:
-//   - @UseGuards(AuthGuard('jwt'), PermissionsGuard)
-//   - @RequirePermissions por endpoint
-//   - ParseIntPipe para validar IDs
-// ============================================================
-
 @Controller('plan-rutas')
 @UseGuards(AuthGuard('jwt'), PermissionsGuard)
 export class PlanRutaController {
@@ -97,10 +88,6 @@ export class PlanRutaController {
   /**
    * Cambia el estado de un PlanRuta.
    * Body: { "estado": "PENDIENTE" | "OPTIMIZADO" | "EN_PROCESO" | "FINALIZADO" | "FALLIDO" }
-   *
-   * Útil para:
-   *   - Re-optimizar: pasar de OPTIMIZADO a PENDIENTE, luego POST /:id/optimize
-   *   - Marcar como FINALIZADO cuando todos los envíos fueron entregados
    */
   @Patch(':id/estado')
   @RequirePermissions(PERMISOS.PLANRUTA_UPDATE)
@@ -113,11 +100,6 @@ export class PlanRutaController {
 
   /**
    * Ejecuta la optimización del PlanRuta:
-   *   1. Trae la matriz de tiempos desde OSRM
-   *   2. Llama al solver OR-Tools (routing-wasm)
-   *   3. Por cada vehículo, trae la geometría desde OSRM
-   *   4. Persiste Envios + asigna Pedidos + setea rutaOptima
-   *
    * Body (opcional): { "timeLimitMs": 10000 }
    */
   @Post(':id/optimize')

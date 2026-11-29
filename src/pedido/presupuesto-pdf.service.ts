@@ -1,98 +1,40 @@
 import { Injectable } from '@nestjs/common';
-import pdfmake from 'pdfmake';
-import * as path from 'path';
-import type { TDocumentDefinitions } from 'pdfmake/interfaces';
-import { readFileSync } from 'fs';
-
-const FUENTES = {
-  Roboto: {
-    normal: path.resolve(
-      'node_modules/roboto-font/fonts/Roboto/roboto-regular-webfont.ttf',
-    ),
-    bold: path.resolve(
-      'node_modules/roboto-font/fonts/Roboto/roboto-bold-webfont.ttf',
-    ),
-    italics: path.resolve(
-      'node_modules/roboto-font/fonts/Roboto/roboto-italic-webfont.ttf',
-    ),
-    bolditalics: path.resolve(
-      'node_modules/roboto-font/fonts/Roboto/roboto-bolditalic-webfont.ttf',
-    ),
-  },
-};
-
-const LOGO_PATH = path.resolve('assets/favicon.png');
+import { encabezado, generarPdf, pesos, recuadro, tabla } from '../reportes/pdf';
 
 @Injectable()
 export class PresupuestoPdfService {
-
-  private readonly logo = `data:image/png;base64,${readFileSync(LOGO_PATH).toString('base64')}`;
-
   async generar(pedido: any): Promise<Buffer> {
-    pdfmake.addFonts(FUENTES);
-
     const filas = pedido.lineas.map((l: any) => [
       l.nombre,
-      l.cantidad,
-      `$${l.precioVenta.toFixed(2)}`,
+      String(l.cantidad),
+      pesos(l.precioVenta),
       l.descuentoPorcentaje ? `${l.descuentoPorcentaje}%` : '—',
-      `$${l.importeIva.toFixed(2)}`,
-      `$${l.importeFinal.toFixed(2)}`,
+      pesos(l.importeIva),
+      pesos(l.importeFinal),
     ]);
 
-    const docDefinition: TDocumentDefinitions = {
-      content: [
-        {
-          columns: [
-            { image: this.logo, width: 90 },
-            {
-              text: 'Presupuesto',
-              style: 'titulo',
-              alignment: 'right',
-              margin: [0, 20, 0, 0],
-            },
+    return generarPdf(
+      [
+        encabezado(
+          'Presupuesto',
+          `Cliente: ${pedido.cliente.apellido}, ${pedido.cliente.nombre} (${pedido.comercio.nombre}) · Vendedor: ${pedido.empleado.nombre} ${pedido.empleado.apellido}`,
+        ),
+        tabla(
+          [
+            { titulo: 'Producto', ancho: '*' },
+            { titulo: 'Cant.', derecha: true },
+            { titulo: 'Precio', derecha: true },
+            { titulo: 'Desc.', derecha: true },
+            { titulo: 'IVA', derecha: true },
+            { titulo: 'Final', derecha: true },
           ],
-          margin: [0, 0, 0, 16],
-        },
-        {
-          text: `Cliente: ${pedido.cliente.apellido}, ${pedido.cliente.nombre} (${pedido.comercio.nombre}) - Vendedor: ${pedido.empleado.nombre}`,
-          margin: [0, 0, 0, 4],
-        },
-        {
-          text: `Fecha: ${new Date().toLocaleDateString('es-AR')}`,
-          margin: [0, 0, 0, 12],
-        },
-        {
-          table: {
-            headerRows: 1,
-            widths: ['*', 'auto', 'auto', 'auto', 'auto', 'auto'],
-            body: [
-              ['Producto', 'Cant.', 'Precio', 'Desc.', 'IVA', 'Final'],
-              ...filas,
-            ],
-          },
-        },
-        {
-          text: `Total: $${pedido.totales.final.toFixed(2)}`,
-          style: 'total',
-          margin: [0, 12, 0, 0],
-        },
-        {
-          text: 'Este documento es un presupuesto, no un comprobante fiscal.',
-          style: 'nota',
-          margin: [0, 20, 0, 0],
-        },
+          filas,
+        ),
+        { text: `Neto: ${pesos(pedido.totales.neto)}   ·   IVA: ${pesos(pedido.totales.iva)}`, alignment: 'right', margin: [0, 10, 0, 2] },
+        { text: `Total: ${pesos(pedido.totales.final)}`, fontSize: 14, bold: true, alignment: 'right' },
+        recuadro([{ text: 'Este documento es un presupuesto, no un comprobante fiscal.', style: 'chico' }]),
       ],
-      styles: {
-        titulo: { fontSize: 18, bold: true, margin: [0, 0, 0, 10] },
-        total: { fontSize: 14, bold: true, alignment: 'right' },
-        nota: { fontSize: 8, italics: true, color: 'gray' },
-      },
-      defaultStyle: { font: 'Roboto' },
-    };
-
-    const pdf = pdfmake.createPdf(docDefinition);
-
-    return pdf.getBuffer();
+      { pie: 'LogiPet · Presupuesto' },
+    );
   }
 }

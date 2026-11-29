@@ -15,8 +15,8 @@ describe('AppController', () => {
   });
 
   describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+    it('responde que el backend está corriendo (sirve como chequeo de salud)', () => {
+      expect(appController.getHello()).toBe('Backend corriendo');
     });
   });
 });
