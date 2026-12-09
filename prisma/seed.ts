@@ -90,6 +90,10 @@ const ROLES: Record<string, { descripcion: string; permisos: string[] }> = {
       P.EMPLEADO_UPDATE,
       P.EMPLEADO_DELETE,
       P.ARTICULO_VIEW,
+      P.ROL_VIEW,
+      P.COMERCIO_CREATE,
+      P.COMERCIO_UPDATE,
+      P.COMERCIO_VIEW,
     ],
   },
 

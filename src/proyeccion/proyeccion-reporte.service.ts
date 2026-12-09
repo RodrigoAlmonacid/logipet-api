@@ -329,7 +329,8 @@ export class ProyeccionReporteService {
       ...(a.hallazgos.length
         ? [
             { text: 'Hallazgos', bold: true, margin: [0, 10, 0, 3] } as Content,
-            { ul: a.hallazgos, style: 'parrafo' } as Content,
+            // copia: pdfmake modifica el array en el lugar y si no, corrompe el análisis guardado en caché
+            { ul: [...a.hallazgos], style: 'parrafo' } as Content,
           ]
         : []),
       { text: 'Flota y próximos services', bold: true, margin: [0, 10, 0, 3] },

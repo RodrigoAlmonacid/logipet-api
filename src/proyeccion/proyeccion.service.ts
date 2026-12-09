@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { demoraCache } from '../IA/cliente-ia';
 import { ProyeccionIaService } from './proyeccion-ia.service';
 import {
   CamionDatos, EntradaProyeccion, ParametrosCosto, calcularBase, evaluar, HORIZONTE_MAX, HORIZONTE_MIN,
@@ -15,7 +16,7 @@ export const PARAMETROS_DEFECTO = {
 } as const;
 export type ClaveParametro = keyof typeof PARAMETROS_DEFECTO;
 
-const CACHE_MS = 10 * 60 * 1000;
+const CACHE_MS = 6 * 60 * 60 * 1000; // 6 h, igual que reabastecimiento
 
 @Injectable()
 export class ProyeccionService {
@@ -161,12 +162,15 @@ export class ProyeccionService {
   /**
    * @param forzar true = ignora el caché y vuelve a llamar a la IA ("Volver a generar").
    * Solo se cachea lo que realmente generó la IA: si cayó al análisis por reglas (error, cuota, respuesta inválida)
-   * NO se guarda, así el siguiente intento vuelve a probar con la IA en vez de repetir el fallo durante 10 minutos.
+   * NO se guarda, así el siguiente intento vuelve a probar con la IA en vez de repetir el fallo durante 6 horas.
    */
   async analizar(horizonte: number, escenario: Escenario = ESCENARIO_BASE, ahora = new Date(), forzar = false) {
-    const clave = JSON.stringify([horizonte, escenario, ahora.toISOString().slice(0, 13)]);
+    const clave = JSON.stringify([horizonte, escenario, ahora.toISOString().slice(0, 10)]); // por día (antes por hora)
     const previo = this.cache.get(clave);
-    if (!forzar && previo && previo.hasta > Date.now()) return previo.valor;
+    if (!forzar && previo && previo.hasta > Date.now()) {
+      await demoraCache();
+      return previo.valor;
+    }
 
     const base = await this.base(horizonte, ahora);
     let ev;

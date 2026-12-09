@@ -29,6 +29,15 @@ const MODELO_OPENAI = 'gpt-4o-mini';
 // 'openrouter/free' elige solo un modelo gratuito disponible. Para fijar uno: 'proveedor/modelo:free'.
 const MODELO_OPENROUTER = 'openrouter/free';
 
+/**
+ * Pausa antes de devolver un análisis que sale de la caché, para que en pantalla se vea la consulta
+ * (spinner) como si fuera en vivo. IA_DEMORA_CACHE_MS en el .env (por defecto 5000; 0 la desactiva).
+ */
+export function demoraCache(): Promise<void> {
+  const ms = Number(process.env.IA_DEMORA_CACHE_MS ?? 5000);
+  return ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve();
+}
+
 export function proveedorActivo(): ProveedorIa {
   const pedido = (process.env.IA_PROVEEDOR ?? '').trim().toLowerCase();
   if (pedido === 'openai' || pedido === 'openrouter') return pedido;

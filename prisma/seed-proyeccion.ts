@@ -20,7 +20,16 @@ const FLOTA: Record<number, { rendimientoKmL: number; intervaloServiceKm: number
 };
 
 async function rolYUsuario() {
-  const permisos = [P.PROYECCION_VIEW, P.PROYECCION_GENERATE, P.PROYECCION_CONFIG, P.PEDIDO_VIEW_ALL, P.STOCK_VIEW, P.PLANRUTA_VIEW, P.CAMION_VIEW];
+  const permisos = [
+    P.PROYECCION_VIEW, 
+    P.PROYECCION_GENERATE, 
+    P.PROYECCION_CONFIG, 
+    P.PEDIDO_VIEW_ALL, 
+    P.STOCK_VIEW, 
+    P.PLANRUTA_VIEW, 
+    P.CAMION_VIEW,
+    P.STOCK_ANALYZE,
+  ];
   for (const codigo of permisos) await prisma.permiso.upsert({ where: { codigo }, update: {}, create: { codigo } });
   const refs = permisos.map((codigo) => ({ codigo }));
   // el superadmin recibe los permisos nuevos (connect es idempotente)

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigIa, configIa } from '../IA/cliente-ia';
+import { ConfigIa, configIa, demoraCache } from '../IA/cliente-ia';
 import { formatearCifras } from '../IA/formato-texto';
 import { PlanCompra } from './compra';
 import { ItemReposicion, ReabastecimientoService, ResumenReposicion } from './reabastecimiento.service';
@@ -80,7 +80,10 @@ export class AnalisisIaService {
 
     // proveedor, modelo y presupuesto forman parte de la clave: si cambia alguno, no se reutiliza el análisis anterior
     const clave = JSON.stringify([ia.proveedor, ia.modelo, presupuesto, ...candidatos.map((c) => [c.id, c.stock, c.urgencia])]);
-    if (this.cache && this.cache.clave === clave && this.cache.vence > Date.now()) return this.cache.valor;
+    if (this.cache && this.cache.clave === clave && this.cache.vence > Date.now()) {
+      await demoraCache();
+      return this.cache.valor;
+    }
 
     try {
       const valor = await this.consultarIa(r, candidatos, ia);
