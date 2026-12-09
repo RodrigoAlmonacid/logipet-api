@@ -825,7 +825,10 @@ export class PlanRutaService {
         camionId: prepared.camiones[v].id,
         geometry: routeResult.geometry,
         distance: routeResult.distance,
-        duration: routeResult.duration * factorTransito(), // mismo ajuste que la matriz del optimizador
+        // Manejo (con el mismo ajuste de tránsito que la matriz del optimizador) + descarga en cada parada
+        duration:
+          routeResult.duration * factorTransito() +
+          stops.reduce((s, st) => s + prepared.serviceTimes[st.nodeIndex], 0),
         stops,
       });
     }

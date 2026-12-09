@@ -486,8 +486,8 @@ describe('PlanRutaService', () => {
             properties: {
               vehicle: 0,
               distance: OSRM_ROUTE_RESULT.distance,
-              // OSRM calcula con calles libres: la duración se corrige por el factor de tránsito
-              duration: OSRM_ROUTE_RESULT.duration * 1.6,
+              // manejo corregido por el factor de tránsito + 2 paradas × 1 pedido × 10 min de descarga
+              duration: OSRM_ROUTE_RESULT.duration * 1.6 + 2 * 10 * 60,
             },
           },
         ],
